@@ -888,10 +888,12 @@ with tab_search:
         options=ALL_COUNTRIES,
         default=["Global / International"],
         help=(
-            "Select one or more countries to focus the search. "
-            "'Global / International' returns all results without geographic filtering. "
-            "Selecting specific countries will boost grants that mention those regions "
-            "and add country-specific search queries."
+            "'Global / International' applies no geographic filter. "
+            "Selecting specific countries drops grants that mention none of them and "
+            "boosts those that do; keep 'Global / International' selected alongside "
+            "them to boost without dropping anything. "
+            "Countries are passed to the extraction agent as relevance hints, but they "
+            "do not change which pages get fetched."
         ),
         key="country_filter",
     )

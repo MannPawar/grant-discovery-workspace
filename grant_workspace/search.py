@@ -25,6 +25,13 @@ from grant_workspace.llm import call_llm
 from grant_workspace.models import GrantOpportunity, SourceSearchRecord
 
 
+# Country-filter selections that mean "do not constrain by location".
+_WILDCARD_LOCATIONS = frozenset({"global / international", "global", "international"})
+
+# Adverb forms are how funders usually phrase reach ("operating internationally"),
+# so a bare \binternational\b missed the common case.
+_GLOBAL_LANGUAGE = re.compile(r"\b(?:global|international|worldwide)(?:ly)?\b", re.I)
+
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 MONEY_PATTERN = re.compile(r"\$[\d,]+(?:\.\d{2})?(?:\s?(?:million|M|thousand|K))?", re.I)
 DATE_PATTERN = re.compile(
@@ -604,29 +611,42 @@ def rank_opportunity(
             evidence_score += 0.7
     evidence_score = min(10.0, evidence_score)
 
+    # "Global / International" is the interface's no-filter option, and its help
+    # text says so. Treating it as a keyword to match against was dropping every
+    # grant that did not happen to contain the words "global" or "international",
+    # including US-only grants, on the filter's default selection.
+    #
+    # So: the wildcard turns the geographic gate OFF. Specific countries turn it
+    # ON, because excluding grants that name none of them is the entire point of
+    # picking them. Choosing the wildcard alongside specific countries keeps the
+    # gate off while still rewarding the specific matches, which is the only
+    # reading under which both selections mean something.
     location_score = 5.0
     is_country_mismatch = False
+    matched_countries: list[str] = []
     if countries:
-        matched = False
-        for c in countries:
-            if c.lower() in ("global / international", "global", "international"):
-                if re.search(r"\b(global|international)\b", haystack):
-                    matched = True
-                    location_score = 7.0
-                    break
-            elif c.lower() == "united states":
-                if re.search(r"\b(united states|usa|u\.s\.|national)\b", haystack):
-                    matched = True
-                    location_score = 10.0
-                    break
-            else:
-                pattern = r"\b" + re.escape(c.lower()) + r"\b"
-                if re.search(pattern, haystack):
-                    matched = True
-                    location_score = 10.0
-                    break
+        selected = [(c, c.lower()) for c in countries]
+        unconstrained = any(low in _WILDCARD_LOCATIONS for _, low in selected)
+        specific = [(name, low) for name, low in selected if low not in _WILDCARD_LOCATIONS]
 
-        if not matched:
+        best = 0.0
+        if unconstrained and _GLOBAL_LANGUAGE.search(haystack):
+            best = max(best, 7.0)
+        for name, low in specific:
+            if low == "united states":
+                hit = re.search(r"\b(united states|usa|u\.s\.|national)\b", haystack)
+            else:
+                hit = re.search(r"\b" + re.escape(low) + r"\b", haystack)
+            if hit:
+                best = max(best, 10.0)
+                matched_countries.append(name)
+
+        if best:
+            location_score = best
+        elif unconstrained:
+            # No geographic signal found, but the user did not ask to filter.
+            location_score = 5.0
+        else:
             location_score = 0.0
             is_country_mismatch = True
 
@@ -660,10 +680,11 @@ def rank_opportunity(
             f"Opportunity language aligns with how {ORG_PROFILE['organization_name']} "
             "frames its work."
         )
-    if location_score >= 8 and countries and not any(
-        c.lower() in ("global / international", "global") for c in countries
-    ):
-        notes.append(f"Mentions one or more of the selected countries: {', '.join(countries)}.")
+    if matched_countries:
+        # Name what actually matched, not everything that was selected, and say
+        # it even when the wildcard is also on: a real country hit is worth
+        # reporting either way.
+        notes.append(f"Mentions {', '.join(matched_countries)}.")
 
     opportunity.scoring_breakdown = {
         "goal_alignment": round(goal_score, 2),

@@ -27,6 +27,14 @@ They fall into three kinds:
 
 Sources go dark without warning. Several well-known ones already have and were removed rather than left in place returning nothing: GlobalGiving and UN Women now serve 403 to automated requests, the Ford Foundation grants database 404s, and DuckDuckGo's HTML endpoint returns a bot-challenge page to every query. If yields drop, re-check the general web search first, since search engines block scrapers most aggressively.
 
+## Country filter
+
+`Global / International` is the no-filter option: it never excludes anything, though grants that describe global or international reach still score slightly higher. Selecting specific countries turns filtering on, dropping grants that mention none of them. Selecting both keeps filtering off while still rewarding the specific matches.
+
+Countries are passed to the extraction agent as relevance hints. They do not change which pages get fetched.
+
+Country matching is exact on the country name, so a grant that says "Kenyan schools" without ever writing "Kenya" will not match. If that costs you results, add the demonym as a second selection or keep `Global / International` selected so nothing is dropped.
+
 ## How stored grants are reused
 
 Every result is written to the shared store. On each search, grants found by earlier runs are pulled back, **re-ranked from scratch against the current funding goal and country filter**, and merged into the results. A grant's persisted score was computed against whatever goal was current when it was discovered, so reusing it would rank it against the wrong question.
