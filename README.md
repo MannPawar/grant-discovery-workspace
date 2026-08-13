@@ -98,3 +98,7 @@ corpus/                         Your PDFs (gitignored)
 ```bash
 python -m unittest discover -s tests
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
