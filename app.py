@@ -8,6 +8,7 @@ import streamlit as st
 from grant_workspace.config import (
     FOCUS_COUNTRIES,
     GRANT_SOURCES,
+    LLM_PROVIDERS,
     MINIMUM_PASSING_SCORE,
     ORG_PROFILE,
 )
@@ -324,16 +325,39 @@ def build_uploaded_corpus_payload(
 # UI helpers
 # ---------------------------------------------------------------------------
 
+def _ollama_host(base_url: str) -> str:
+    host = (base_url or "http://127.0.0.1:11434").strip().rstrip("/")
+    if host.endswith("/v1"):
+        host = host[:-3].rstrip("/")
+    return host
+
+
+@st.cache_data(show_spinner=False, ttl=60)
+def ollama_models(base_url: str) -> list[str]:
+    """Model tags this Ollama host actually has pulled.
+
+    Ollama does not resolve a bare family name: asking for "llama3.2" when only
+    "llama3.2:3b" is pulled returns 404. Listing what is really there beats
+    guessing a default, and means nobody has to type a tag during a live demo.
+    """
+    import requests
+
+    try:
+        resp = requests.get(f"{_ollama_host(base_url)}/api/tags", timeout=3)
+        if not resp.ok:
+            return []
+        return sorted(m["name"] for m in resp.json().get("models", []))
+    except Exception:
+        return []
+
+
 @st.cache_data(show_spinner=False, ttl=60)
 def ollama_reachable(base_url: str) -> bool:
     """Cheap liveness probe against an Ollama host."""
     import requests
 
-    host = (base_url or "http://127.0.0.1:11434").strip().rstrip("/")
-    if host.endswith("/v1"):
-        host = host[:-3].rstrip("/")
     try:
-        return requests.get(f"{host}/api/tags", timeout=3).ok
+        return requests.get(f"{_ollama_host(base_url)}/api/tags", timeout=3).ok
     except Exception:
         return False
 
@@ -762,27 +786,44 @@ with st.sidebar:
 
     st.divider()
     st.subheader("LLM Configuration")
-    llm_provider = st.selectbox(
-        "LLM Provider",
-        ["Ollama (Local)", "OpenAI", "Google Gemini", "Anthropic Claude", "OpenRouter"],
-    )
+    llm_provider = st.selectbox("LLM Provider", list(LLM_PROVIDERS))
+    provider_spec = LLM_PROVIDERS[llm_provider]
+
     api_key = ""
     model_name = ""
     base_url = ""
     if llm_provider == "Ollama (Local)":
-        model_name = st.text_input("Ollama Model Name", value="deepseek-r1:8b")
         base_url = st.text_input("Ollama Base URL", value="http://127.0.0.1:11434")
-        st.caption("Change this if you're using a tunnel (like ngrok) to connect to your local Ollama.")
+        available = ollama_models(base_url)
+        if available:
+            # Pick from what is actually pulled. A bare family name 404s in
+            # Ollama unless that exact tag exists.
+            default_index = next(
+                (i for i, m in enumerate(available)
+                 if m.startswith(provider_spec["default_model"])),
+                0,
+            )
+            model_name = st.selectbox("Ollama Model", available, index=default_index)
+        else:
+            model_name = st.text_input("Ollama Model Name", value=provider_spec["default_model"])
+            st.caption(
+                "Could not reach Ollama to list models, so this is a free-text field. "
+                "Use the exact tag, for example `llama3.2:3b`."
+            )
+        st.caption("Change the base URL if you're connecting through a tunnel such as ngrok.")
     else:
         api_key = st.text_input(f"{llm_provider} API Key", type="password")
-        if llm_provider == "OpenAI":
-            model_name = st.text_input("Model Name", value="gpt-4o-mini")
-        elif llm_provider == "Google Gemini":
-            model_name = st.text_input("Model Name", value="gemini-1.5-flash")
-        elif llm_provider == "Anthropic Claude":
-            model_name = st.text_input("Model Name", value="claude-3-haiku-20240307")
-        elif llm_provider == "OpenRouter":
-            model_name = st.text_input("OpenRouter Model", value="openai/gpt-oss-120b:free")
+        model_name = st.text_input("Model Name", value=provider_spec["default_model"])
+
+    # The SDK for each provider is imported lazily inside call_llm, so a missing
+    # package surfaces only when someone picks it. Check up front instead.
+    try:
+        __import__(provider_spec["module"])
+    except ImportError:
+        st.error(
+            f"{llm_provider} needs the `{provider_spec['module']}` package, which is not "
+            "installed. Run `pip install -r requirements.txt`."
+        )
 
     llm_config = {
         "provider": llm_provider,

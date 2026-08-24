@@ -1,7 +1,19 @@
-beautifulsoup4==4.14.3
-pypdf==6.9.2
-requests==2.33.1
-streamlit==1.56.0
-openai>=1.15.0
-google-genai>=0.1.0
-anthropic>=0.20.0
+# Exact pins of the versions this project has actually been tested against,
+# on Python 3.13.5 and 3.14.3 (45 tests passing on both).
+#
+# Pinned rather than floored on purpose. The previous ">=" floors let a major
+# version land silently: "anthropic>=0.20.0" resolves to 1.0.0 today, and
+# "openai>=1.15.0" resolves to 2.x, either of which can change the call surface
+# without warning. tests/test_providers.py pins the SDK attribute chains, so
+# bumping anything here should be done together with a test run.
+
+beautifulsoup4==4.15.0
+pypdf==6.16.2
+requests==2.34.2
+streamlit==1.62.0
+
+# LLM provider SDKs. All four modules must import or the matching option in the
+# sidebar fails at click time; tests/test_providers.py enforces that.
+openai==2.54.0          # also serves Ollama and OpenRouter via OpenAI-compatible APIs
+google-genai==2.19.0
+anthropic==1.0.0

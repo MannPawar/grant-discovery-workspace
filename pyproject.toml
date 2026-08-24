@@ -1,0 +1,28 @@
+[project]
+name = "grant-discovery-workspace"
+version = "0.1.0"
+description = "Grant discovery and proposal drafting workspace for nonprofits"
+readme = "README.md"
+license = { file = "LICENSE" }
+
+# Verified on 3.13.5 and 3.14.3. The floor is 3.13 because that is the oldest
+# interpreter the test suite has actually been run against, not because older
+# versions are known to fail. If you need 3.11 or 3.12, run the suite there
+# first and lower this.
+requires-python = ">=3.13"
+
+dependencies = [
+    "beautifulsoup4==4.15.0",
+    "pypdf==6.16.2",
+    "requests==2.34.2",
+    "streamlit==1.62.0",
+    "openai==2.54.0",
+    "google-genai==2.19.0",
+    "anthropic==1.0.0",
+]
+
+[project.urls]
+Repository = "https://github.com/MannPawar/grant-discovery-workspace"
+
+[tool.setuptools]
+packages = ["grant_workspace"]

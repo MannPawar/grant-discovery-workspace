@@ -153,6 +153,44 @@ ORG_PROFILE = {
 }
 
 
+# ---------------------------------------------------------------------------
+# LLM providers
+# ---------------------------------------------------------------------------
+# Single source of truth for the sidebar picker, llm.py's dispatch, and the
+# provider tests. Each entry maps the display name to the SDK module that must
+# be importable for it to work and the default model shown in the interface.
+# Keeping these together is what lets a test assert that every provider the
+# interface offers is actually reachable, rather than failing at click time.
+
+LLM_PROVIDERS: dict[str, dict[str, str]] = {
+    "Ollama (Local)": {
+        "module": "openai",  # served through Ollama's OpenAI-compatible endpoint
+        "default_model": "llama3.2",
+        "needs_api_key": "",
+    },
+    "OpenAI": {
+        "module": "openai",
+        "default_model": "gpt-4o-mini",
+        "needs_api_key": "yes",
+    },
+    "Google Gemini": {
+        "module": "google.genai",
+        "default_model": "gemini-2.0-flash",
+        "needs_api_key": "yes",
+    },
+    "Anthropic Claude": {
+        "module": "anthropic",
+        "default_model": "claude-sonnet-4-5",
+        "needs_api_key": "yes",
+    },
+    "OpenRouter": {
+        "module": "openai",
+        "default_model": "openai/gpt-oss-120b:free",
+        "needs_api_key": "yes",
+    },
+}
+
+
 # Offered as the default selection in the country filter. The full country list
 # lives in app.py; this is just the subset relevant to your programs.
 FOCUS_COUNTRIES: list[str] = [

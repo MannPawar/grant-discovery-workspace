@@ -52,8 +52,10 @@ Expiry applies to stored grants, not to live ones. If a source is currently adve
 
 ## Run locally
 
+Requires **Python 3.13 or newer**. Verified on 3.13.5 and 3.14.3.
+
 ```bash
-pip install -r requirements.txt
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in your Supabase project URL and anon key. Then run the schema in [schema.sql](schema.sql) once in the Supabase SQL editor.
