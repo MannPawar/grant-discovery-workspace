@@ -86,12 +86,17 @@ def build_session() -> requests.Session:
 @dataclass(slots=True)
 class SourceTarget:
     name: str
-    url_template: str  # use {q} for funding goal substitution
+    url_template: str  # {q} = funding goal, {a} = applicant type
 
-    def render(self, funding_goal: str) -> str:
-        if "{q}" in self.url_template:
-            return self.url_template.replace("{q}", quote_plus(funding_goal))
-        return self.url_template
+    def render(self, funding_goal: str, applicant_type: str = "") -> str:
+        url = self.url_template
+        if "{q}" in url:
+            url = url.replace("{q}", quote_plus(funding_goal))
+        if "{a}" in url:
+            # Lets a general web search be scoped to the applicant type without
+            # hardcoding one, e.g. "small business grant" vs "nonprofit grant".
+            url = url.replace("{a}", quote_plus(applicant_type))
+        return url
 
 
 # Built from config.GRANT_SOURCES so the sidebar listing and the search itself
@@ -238,12 +243,12 @@ def _force_json(raw: str) -> object | None:
 
 _AGENT_SYSTEM = (
     "You are an expert grant-research analyst helping "
-    f"{ORG_PROFILE['organization_name']}, a nonprofit whose mission is to "
-    f"{ORG_PROFILE['mission'].rstrip('.').lower()}, discover relevant grant "
-    "opportunities. You read raw web search/listing pages and decide which links "
-    "are real grant opportunities versus navigation/marketing/blog content. You "
-    "always respond with strict JSON matching the schema requested. No prose, no "
-    "markdown fences, no commentary. Use null for unknown string fields."
+    f"{ORG_PROFILE['organization_name']}, a {ORG_PROFILE['applicant_type']} whose "
+    f"aim is to {ORG_PROFILE['mission'].rstrip('.').lower()}, discover relevant "
+    "grant opportunities. You read raw web search/listing pages and decide which "
+    "links are real grant opportunities versus navigation/marketing/blog content. "
+    "You always respond with strict JSON matching the schema requested. No prose, "
+    "no markdown fences, no commentary. Use null for unknown string fields."
 )
 
 
@@ -292,7 +297,7 @@ def _agent_extract_grants_from_listing(
         "Identify up to 6 distinct GRANT OPPORTUNITIES from the data below.\n"
         "Rules:\n"
         " 1. Only include items that look like real, actionable grant opportunities a "
-        "nonprofit could apply for. Skip blog posts, news, login pages, category pages, "
+        "an applicant of this type could apply for. Skip blog posts, news, login pages, category pages, "
         "and items that are clearly marketing.\n"
         " 2. Prefer the most specific link available for each opportunity. Use the exact "
         "absolute URL from candidate_links.\n"
@@ -488,7 +493,7 @@ class SearchContext:
 
 
 def _search_one_source(target: SourceTarget, context: SearchContext) -> tuple[list[GrantOpportunity], SourceSearchRecord]:
-    url = target.render(context.funding_goal)
+    url = target.render(context.funding_goal, ORG_PROFILE["applicant_type"])
     try:
         response = context.session.get(url, timeout=30)
         response.raise_for_status()
@@ -584,11 +589,17 @@ def rank_opportunity(
 
     goal_score = min(10.0, goal_overlap * 2.2 + (2.0 if goal_overlap >= 2 else 0.0))
     mission_score = min(10.0, mission_overlap * 0.9)
-    applicant_fit_score = 8.0 if "nonprofit" in haystack else 3.5
-    if "501(c)(3)" in haystack:
-        applicant_fit_score += 1.0
-    if "ngo" in haystack or "civil society" in haystack:
-        applicant_fit_score = min(10.0, applicant_fit_score + 0.5)
+    # Applicant fit is driven by the profile's eligibility terms rather than
+    # hardcoded nonprofit language, so the same rubric serves a university, a
+    # small business, or an individual applicant. One match establishes
+    # eligibility; further matches add corroborating signal.
+    eligibility_hits = sum(
+        1 for term in ORG_PROFILE["eligibility_terms"] if term.lower() in haystack
+    )
+    if eligibility_hits:
+        applicant_fit_score = min(10.0, 8.0 + (eligibility_hits - 1) * 1.0)
+    else:
+        applicant_fit_score = 3.5
 
     deadline_score = 6.0 if opportunity.deadline != "Unknown" else 3.0
     if opportunity.deadline.lower() == "ongoing":
@@ -670,7 +681,7 @@ def rank_opportunity(
         notes.append("Strong topical overlap with the funding goal.")
     if applicant_fit_score >= 8:
         notes.append(
-            f"Nonprofit eligibility language looks promising for "
+            f"Eligibility language looks promising for "
             f"{ORG_PROFILE['organization_name']}."
         )
     if deadline_score >= 8:
@@ -869,7 +880,7 @@ def search_and_rank_grants(
 
     context = SearchContext(
         session=build_session(),
-        funding_goal=funding_goal or f"{ORG_PROFILE['domain_label']} nonprofit grant",
+        funding_goal=funding_goal or f"{ORG_PROFILE['domain_label']} grant",
         countries=countries,
         llm_config=llm_config,
     )

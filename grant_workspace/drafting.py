@@ -208,7 +208,7 @@ def parse_grant_prompt_sections(
 _PROMPT_DISCOVERY_SYSTEM = (
     "You are an expert grant-writing analyst. You read a grant opportunity's metadata "
     "and (when available) the funder's grant detail page, and you produce the COMPLETE "
-    "list of application prompts/questions a nonprofit applicant must answer. You "
+    "list of application prompts/questions an applicant must answer. You "
     "always respond with strict JSON matching the requested schema — no prose, no "
     "markdown fences, no commentary."
 )
@@ -489,7 +489,7 @@ def _make_longform_section_response(
             f"Mission: {ORG_PROFILE['mission']}\n\n"
             f"Grant Opportunity: {grant.title}\n"
             f"Funding Goal: {funding_goal}\n"
-            f"You must use a professional, persuasive tone suitable for nonprofits.\n"
+            f"You must use a professional, persuasive tone appropriate to a {ORG_PROFILE['applicant_type']}.\n"
             f"Whenever possible, ground your claims, data points, and programmatic descriptions on the excerpts provided. Do not use generic placeholders."
         )
 
@@ -551,7 +551,7 @@ def build_proposal_draft(
                 section["title"],
                 section["prompt"],
                 section.get("question_type", "general"),
-                f"{ORG_PROFILE['organization_name']} {ORG_PROFILE['domain_label']} nonprofit",
+                f"{ORG_PROFILE['organization_name']} {ORG_PROFILE['domain_label']} {ORG_PROFILE['applicant_type']}",
             ]
         )
         evidence_chunks = rank_corpus_chunks(query, limit=6, corpus_chunks=corpus_chunks)

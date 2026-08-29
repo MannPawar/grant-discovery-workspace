@@ -92,14 +92,29 @@ ORG_PROFILE = {
         "international",
     ],
 
-    # Applicant-type language that signals you are eligible.
+    # What kind of applicant you are, phrased as a funder would. Injected into
+    # extraction and drafting prompts and into source queries that use {a}.
+    "applicant_type": "nonprofit organization",
+
+    # Terms signalling that an opportunity is open to your applicant type. These
+    # drive the applicant-fit score directly, so keep them to eligibility
+    # signals, not topic words.
+    #
+    # Swap these to retarget the tool at a different kind of applicant:
+    #   academic research  "principal investigator", "university", "faculty",
+    #                      "academic institution", "research institution"
+    #   small business     "small business", "SBIR", "STTR", "for-profit",
+    #                      "startup", "early-stage company"
+    #   individual         "individual artist", "fellowship", "independent
+    #                      scholar", "practitioner", "sole applicant"
+    #   government / muni  "local government", "municipality", "public agency",
+    #                      "tribal government", "school district"
     "eligibility_terms": [
         "nonprofit",
+        "not-for-profit",
         "501(c)(3)",
-        "education",
-        "health",
-        "community-based",
         "NGO",
+        "charitable organization",
         "civil society",
     ],
 
@@ -237,10 +252,10 @@ GRANT_SOURCES = [
     {
         "name": "Web Search",
         "base_url": "https://www.bing.com/",
-        "url_template": "https://www.bing.com/search?q={q}+nonprofit+grant",
+        "url_template": "https://www.bing.com/search?q={q}+{a}+grant",
         "searchable": True,
         "query_responsive": True,
-        "note": "general web search; engines block scrapers without warning, so re-check this one first if yields drop",
+        "note": "general web search, scoped to your applicant type; engines block scrapers without warning, so re-check this one first if yields drop",
     },
     {
         "name": "Terra Viva Grants",

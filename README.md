@@ -1,6 +1,8 @@
 # Grant Discovery and Proposal Workspace
 
-A Streamlit application that helps a small nonprofit find relevant grant opportunities and draft applications grounded in its own past submissions.
+A Streamlit application that helps an applicant find relevant grant opportunities and draft applications grounded in their own past submissions.
+
+Nothing in the code assumes a particular kind of applicant. The scoring rubric, prompts, and source queries all read from a single configurable profile, so the same tool serves a nonprofit, a university principal investigator, a small business pursuing SBIR awards, or an individual applying for a fellowship. Switching between them is a config edit, not a code change.
 
 It does two things:
 
@@ -11,7 +13,12 @@ The LLM reads pages. It never assigns scores. All ranking is fixed arithmetic ov
 
 ## Configure it for your organization
 
-Everything organization-specific lives in one block: `ORG_PROFILE` in [grant_workspace/config.py](grant_workspace/config.py). It ships with neutral placeholder values. Replace them before running a real search, or the ranking will score generic language rather than language relevant to your work.
+Everything applicant-specific lives in one block: `ORG_PROFILE` in [grant_workspace/config.py](grant_workspace/config.py). It ships with neutral placeholder values. Replace them before running a real search, or the ranking will score generic language rather than language relevant to your work.
+
+Two fields determine what kind of applicant the tool represents:
+
+- `applicant_type` — how a funder would describe you ("nonprofit organization", "principal investigator", "small business", "individual artist"). It is injected into extraction and drafting prompts, and substituted into any source query containing `{a}`.
+- `eligibility_terms` — the words signalling an opportunity is open to you. These drive the applicant-fit score directly. `config.py` lists ready-made sets for academic research, small business, individual, and government applicants.
 
 The profile controls the ranking vocabulary, retrieval phrase bonuses, prompt framing, and interface text. Nothing downstream hardcodes a domain.
 

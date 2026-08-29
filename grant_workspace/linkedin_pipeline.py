@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from grant_workspace.config import ORG_PROFILE
 from grant_workspace.models import GrantOpportunity
 
 log = logging.getLogger(__name__)
@@ -152,8 +153,12 @@ def _extract_eligibility(text: str) -> str:
         match = re.search(pattern, text, re.IGNORECASE)
         if match:
             return match.group(1).strip().rstrip(".,;")
-    if "nonprofit" in text.lower():
-        return "Nonprofits (see post)"
+    # Fall back to the profile's own eligibility vocabulary rather than assuming
+    # the applicant is a nonprofit.
+    lowered = text.lower()
+    for term in ORG_PROFILE["eligibility_terms"]:
+        if term.lower() in lowered:
+            return f"{term.capitalize()} (see post)"
     return "Check post for eligibility"
 
 

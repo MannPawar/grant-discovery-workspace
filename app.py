@@ -672,7 +672,7 @@ def render_linkedin_import_sidebar() -> None:
                                 "Try pasting more of the post body."
                             )
                         else:
-                            rank_opportunity(opportunity, f"{ORG_PROFILE['domain_label']} nonprofit grant")
+                            rank_opportunity(opportunity, f"{ORG_PROFILE['domain_label']} grant")
                             store = GrantVectorStore()
                             store.upsert(opportunity)
                             st.success(
