@@ -363,6 +363,21 @@ def ollama_reachable(base_url: str) -> bool:
         return False
 
 
+def deployment_api_key(secret_name: str) -> str:
+    """A provider key supplied by the deployment rather than typed by the visitor.
+
+    Reading secrets raises rather than returning empty when no secrets file
+    exists, which is the normal case for a local checkout, so this swallows that
+    and reports "none configured".
+    """
+    if not secret_name:
+        return ""
+    try:
+        return str(st.secrets.get(secret_name, "") or "").strip()
+    except Exception:
+        return ""
+
+
 def describe_llm_config_problem(config: dict) -> str:
     """Return why the current LLM settings will produce no grants, or "" if fine.
 
@@ -842,7 +857,26 @@ with st.sidebar:
 
     st.divider()
     st.subheader("LLM Configuration")
-    llm_provider = st.selectbox("LLM Provider", list(LLM_PROVIDERS))
+
+    # A hosted instance is meant to work with no setup by the visitor, which is
+    # only possible if the deployment supplies the credential. Locally these are
+    # unset and the app uses Ollama, so nothing leaves the machine.
+    provider_names = list(LLM_PROVIDERS)
+    default_provider_index = 0
+    if not ollama_reachable("http://127.0.0.1:11434"):
+        hosted = next(
+            (
+                i
+                for i, name in enumerate(provider_names)
+                if name != "Ollama (Local)"
+                and deployment_api_key(LLM_PROVIDERS[name].get("secret_name", ""))
+            ),
+            None,
+        )
+        if hosted is not None:
+            default_provider_index = hosted
+
+    llm_provider = st.selectbox("LLM Provider", provider_names, index=default_provider_index)
     provider_spec = LLM_PROVIDERS[llm_provider]
 
     api_key = ""
@@ -868,7 +902,15 @@ with st.sidebar:
             )
         st.caption("Change the base URL if you're connecting through a tunnel such as ngrok.")
     else:
-        api_key = st.text_input(f"{llm_provider} API Key", type="password")
+        preset_key = deployment_api_key(provider_spec.get("secret_name", ""))
+        typed_key = st.text_input(
+            f"{llm_provider} API Key",
+            type="password",
+            help="Leave blank to use the key this deployment was configured with, if any.",
+        )
+        api_key = typed_key.strip() or preset_key
+        if preset_key and not typed_key.strip():
+            st.caption("✅ Using the key configured for this deployment. No account needed.")
         model_name = st.text_input("Model Name", value=provider_spec["default_model"])
 
     # The SDK for each provider is imported lazily inside call_llm, so a missing

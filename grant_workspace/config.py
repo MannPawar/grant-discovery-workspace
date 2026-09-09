@@ -219,24 +219,33 @@ LLM_PROVIDERS: dict[str, dict[str, str]] = {
         # spills to CPU at 7.8GB.
         "default_model": "qwen3:4b",
         "needs_api_key": "",
+        "secret_name": "",  # nothing to supply; the model runs on the machine
     },
     "OpenAI": {
         "module": "openai",
         "default_model": "gpt-4o-mini",
         "needs_api_key": "yes",
+        "secret_name": "OPENAI_API_KEY",
     },
     "Google Gemini": {
         "module": "google.genai",
         "default_model": "gemini-2.0-flash",
         "needs_api_key": "yes",
+        "secret_name": "GEMINI_API_KEY",
     },
     "Anthropic Claude": {
         "module": "anthropic",
         "default_model": "claude-sonnet-4-5",
         "needs_api_key": "yes",
+        "secret_name": "ANTHROPIC_API_KEY",
     },
+    # A hosted deployment cannot reach a local Ollama, so something has to serve
+    # the model there. OpenRouter's default here is a free-tier model, which
+    # keeps a public instance free to run: the operator supplies one key in the
+    # host's secrets and visitors need no account of their own.
     "OpenRouter": {
         "module": "openai",
+        "secret_name": "OPENROUTER_API_KEY",
         "default_model": "openai/gpt-oss-120b:free",
         "needs_api_key": "yes",
     },
