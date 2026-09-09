@@ -6,6 +6,7 @@ from dataclasses import asdict
 import streamlit as st
 
 from grant_workspace.config import (
+    APP_NAME,
     FOCUS_COUNTRIES,
     GRANT_SOURCES,
     LLM_PROVIDERS,
@@ -101,7 +102,7 @@ ALL_COUNTRIES = [
 ]
 
 st.set_page_config(
-    page_title=f"{ORG_PROFILE['organization_name']} Grants System",
+    page_title=APP_NAME,
     layout="wide",
 )
 
@@ -472,10 +473,56 @@ def render_opportunity_card(index: str | int, opportunity, funding_goal: str) ->
             )
 
 
+def _grounding_chunk_count(custom_corpus) -> int:
+    """How many document chunks the drafter could actually retrieve from."""
+    if custom_corpus is not None:
+        return len(custom_corpus)
+    try:
+        from grant_workspace.corpus import load_corpus
+        return len(load_corpus())
+    except Exception:
+        return 0
+
+
 def render_draft(
     selected_opportunity, funding_goal: str, prompt_text: str, llm_config: dict, custom_corpus=None
 ) -> None:
     st.subheader("Proposal workspace")
+
+    # Refuse to draft with nothing to draft from.
+    #
+    # With an empty corpus this path is zero-shot generation, and a model asked
+    # to write a grant application with no evidence does not decline: it invents
+    # the evidence. A measured run produced "92% of program participants report
+    # improved academic performance", a named reserve fund, and a citation to a
+    # 2023 impact report that does not exist, all under the organization's name
+    # and formatted for submission to a funder.
+    #
+    # Extraction already refuses to guess deadlines and award amounts. Drafting
+    # needs the same guarantee, and more urgently: a wrong deadline wastes an
+    # afternoon, a fabricated outcome statistic sent to a funder is misconduct.
+    if _grounding_chunk_count(custom_corpus) == 0:
+        st.error(
+            "**No source documents loaded, so there is nothing to ground a draft in.**\n\n"
+            "This workspace writes from your organization's own past applications and "
+            "supporting material. With an empty corpus it would have to invent the "
+            "specifics — impact figures, past programs, budget history — and it would "
+            "present them as fact, in a document addressed to a funder."
+        )
+        st.markdown(
+            "**To continue, add documents either way:**\n\n"
+            "- Upload PDFs under **Private source docs** in the sidebar, or\n"
+            f"- Drop PDFs into `corpus/applications/` (past applications, weighted "
+            f"higher in retrieval) and `corpus/supporting/` (impact reports, "
+            f"evaluations, decks), then click **Reload Document Corpus**."
+        )
+        st.caption(
+            "Past applications outrank supporting material, so language that has "
+            "already been through a funder's review is preferred over language "
+            "written for marketing."
+        )
+        return
+
     payload = {
         "title": selected_opportunity.title,
         "source_name": selected_opportunity.source_name,
@@ -494,22 +541,30 @@ def render_draft(
         "total_score": selected_opportunity.total_score,
     }
 
-    with st.spinner("Grounding the draft with past applications and supporting materials..."):
-        if custom_corpus is None:
-            draft = generate_draft_payload(payload, funding_goal, prompt_text, llm_config)
-        else:
-            from grant_workspace.models import GrantOpportunity
+    from grant_workspace.drafting import UngroundedDraftError
 
-            opportunity = GrantOpportunity(**payload)
-            draft = asdict(
-                build_proposal_draft(
-                    opportunity,
-                    funding_goal,
-                    corpus_chunks=custom_corpus,
-                    prompt_text=prompt_text,
-                    llm_config=llm_config,
+    try:
+        with st.spinner("Grounding the draft with past applications and supporting materials..."):
+            if custom_corpus is None:
+                draft = generate_draft_payload(payload, funding_goal, prompt_text, llm_config)
+            else:
+                from grant_workspace.models import GrantOpportunity
+
+                opportunity = GrantOpportunity(**payload)
+                draft = asdict(
+                    build_proposal_draft(
+                        opportunity,
+                        funding_goal,
+                        corpus_chunks=custom_corpus,
+                        prompt_text=prompt_text,
+                        llm_config=llm_config,
+                    )
                 )
-            )
+    except UngroundedDraftError as exc:
+        # The check above should have caught this; this is the backstop for a
+        # corpus that empties between the check and the call.
+        st.error(f"**Cannot draft without source documents.**\n\n{exc}")
+        return
 
     if draft.get("combined_longform_draft"):
         st.markdown("**Generated Application Draft**")
@@ -689,7 +744,8 @@ def render_linkedin_import_sidebar() -> None:
 # Page layout
 # ---------------------------------------------------------------------------
 
-st.title(f"{ORG_PROFILE['organization_name']} Grant Discovery and Proposal Workspace")
+st.title(APP_NAME)
+st.caption(f"Configured for **{ORG_PROFILE['organization_name']}**")
 st.write(
     "Runs a broad search first, then ranks opportunities against the organization's "
     "mission and program fit. Grants found by earlier runs are re-ranked against your "
@@ -699,13 +755,13 @@ st.write(
 with st.sidebar:
     st.header("Step-by-Step Workflow")
     if "current_step" not in st.session_state:
-        st.session_state["current_step"] = "1. Search & Rank Grants"
+        st.session_state["current_step"] = "1. Discovery Workspace"
 
-    if st.session_state["current_step"] == "1. Search & Rank Grants":
-        st.success("**Step 1:** Search & Rank Grants")
+    if st.session_state["current_step"] == "1. Discovery Workspace":
+        st.success("**Step 1:** Discovery Workspace")
         st.write("Step 2: Proposal Workspace")
     else:
-        st.write("Step 1: Search & Rank Grants")
+        st.write("Step 1: Discovery Workspace")
         st.success("**Step 2:** Proposal Workspace")
 
     st.divider()
@@ -892,8 +948,10 @@ with st.sidebar:
 # Main content — four tabs
 # ---------------------------------------------------------------------------
 
+# Tab names match the two components the paper names, so a reader following the
+# write-up sees the same vocabulary on screen.
 tab_search, tab_proposal, tab_cache, tab_bookmarks = st.tabs(
-    ["🔍 Search & Rank Grants", "✏️ Proposal Workspace", "🗄️ Browse Grant Cache", "🔖 Bookmarks"]
+    ["🔍 Discovery Workspace", "✏️ Proposal Workspace", "🗄️ Grant Cache", "🔖 Bookmarks"]
 )
 
 # ---- TAB 4: Bookmarks ----
@@ -904,7 +962,7 @@ with tab_bookmarks:
 
 # ---- TAB 3: Browse Cache ----
 with tab_cache:
-    st.subheader("Browse Grant Cache")
+    st.subheader("Grant Cache")
     st.write(
         "Every grant discovered by any past search — or imported via LinkedIn — is stored here. "
         "Browse, filter, and sort without running a new scrape."
@@ -959,13 +1017,22 @@ with tab_search:
         except Exception:
             st.caption("Grant cache not yet initialized.")
 
+    # Shown on load, not after the first run. On a hosted deployment the default
+    # provider (local Ollama) is unreachable by definition, so a first-time
+    # visitor would otherwise start a search, wait through every source, and get
+    # an empty list with no explanation. The end user is not expected to install
+    # anything, so the interface has to say what to pick.
+    startup_problem = describe_llm_config_problem(llm_config)
+    if startup_problem:
+        st.warning(startup_problem)
+
     if search_clicked:
         if funding_goal.strip():
             st.session_state["funding_goal"] = funding_goal
             st.session_state["selected_goal"] = funding_goal
             st.session_state["selected_countries"] = selected_countries
             st.session_state["selected_grant_dict"] = None
-            st.session_state["current_step"] = "1. Search & Rank Grants"
+            st.session_state["current_step"] = "1. Discovery Workspace"
             # Clear both caches so a fresh run is always performed
             run_search.clear()
             run_agentic_search.clear()
@@ -990,9 +1057,7 @@ with tab_search:
             sort_keys=True,
         )
 
-        config_problem = describe_llm_config_problem(llm_config)
-        if config_problem:
-            st.warning(config_problem)
+        # (The same check runs on page load above, so it is not repeated here.)
 
         # ------------------------------------------------------------------
         # 1. Default sources
@@ -1054,7 +1119,7 @@ with tab_proposal:
         st.info("Select a grant and click 'Generate writeup' to open it here.")
     elif not goal_for_draft:
         st.warning(
-            "⚠️ **Missing Funding Goal:** Please go to the 'Search & Rank Grants' tab and type in your "
+            "⚠️ **Missing Funding Goal:** Please go to the 'Discovery Workspace' tab and type in your "
             "Current funding goal. The AI needs to know what you are pitching in order to generate a custom proposal!"
         )
     else:

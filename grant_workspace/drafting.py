@@ -4,7 +4,7 @@ import json
 import re
 
 from grant_workspace.config import ORG_PROFILE
-from grant_workspace.corpus import rank_corpus_chunks
+from grant_workspace.corpus import load_corpus, rank_corpus_chunks
 from grant_workspace.models import (
     CorpusChunk,
     GrantOpportunity,
@@ -521,6 +521,21 @@ def _make_longform_section_response(
     )
 
 
+class UngroundedDraftError(RuntimeError):
+    """Raised when drafting is attempted with no documents to draft from.
+
+    Not a defensive nicety. Asked to write a grant application with no evidence,
+    the model does not decline; it invents the evidence and states it as fact. A
+    measured run with an empty corpus produced invented outcome percentages, a
+    named reserve fund, and a citation to an impact report that did not exist,
+    all under the organization's name and formatted for a funder.
+
+    Extraction already refuses to guess deadlines and award amounts. Drafting
+    gets the same guarantee, enforced here rather than only in the UI so callers
+    using this module directly cannot skip it.
+    """
+
+
 def build_proposal_draft(
     grant: GrantOpportunity,
     funding_goal: str,
@@ -528,6 +543,14 @@ def build_proposal_draft(
     prompt_text: str = "",
     llm_config: dict | None = None,
 ) -> ProposalDraft:
+    available = corpus_chunks if corpus_chunks is not None else load_corpus()
+    if not available:
+        raise UngroundedDraftError(
+            "No source documents are loaded, so there is nothing to ground a draft "
+            "in. Add past applications to corpus/applications/ and supporting "
+            "material to corpus/supporting/, or upload documents in the sidebar."
+        )
+
     parsed_sections = parse_grant_prompt_sections(grant, prompt_text=prompt_text)
     if not parsed_sections:
         # No user-pasted prompt — let the agent discover the application's full
