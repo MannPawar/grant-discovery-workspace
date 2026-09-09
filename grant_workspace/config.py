@@ -30,6 +30,34 @@ DROP_EXPIRED_STORED_GRANTS = True
 # can never retire. Set to 0 to disable age-based dropping.
 MAX_STORED_GRANT_AGE_DAYS = 365
 
+# Context window requested from Ollama, in tokens.
+#
+# Ollama ignores a model's advertised context length and serves everything with
+# a small default (4096) unless the request asks for more. It does not warn, and
+# `ollama show` reports the model's capability rather than what is being served;
+# `ollama ps` reports the truth. At 4096 the extraction prompts leave so little
+# room that reasoning models (deepseek-r1 and friends) exhaust the window on
+# their <think> block before emitting any JSON, and the manual-mode prompt
+# overruns it outright and comes back as HTTP 400. Both present as the model
+# being incapable, which it is not.
+#
+# 16384 fits the manual-mode prompt with room for a reasoning preamble. Raise it
+# for long drafting runs; lower it if a larger model will not fit in VRAM
+# alongside the bigger KV cache.
+OLLAMA_NUM_CTX = 16384
+
+
+# ---------------------------------------------------------------------------
+# Product identity
+# ---------------------------------------------------------------------------
+# The name of the tool itself, which is distinct from the organization using it.
+# One product serves many applicant profiles, so this does not change when
+# ORG_PROFILE does. Edit only if you fork the project under a different name.
+
+APP_NAME = "Grant Central Station"
+APP_ABBREVIATION = "GCS"
+APP_TAGLINE = "Grant discovery and proposal drafting in one workspace"
+
 
 # ===========================================================================
 # ORGANIZATION PROFILE
@@ -179,8 +207,17 @@ ORG_PROFILE = {
 
 LLM_PROVIDERS: dict[str, dict[str, str]] = {
     "Ollama (Local)": {
-        "module": "openai",  # served through Ollama's OpenAI-compatible endpoint
-        "default_model": "llama3.2",
+        # Called through Ollama's NATIVE /api/chat, not its OpenAI-compatible
+        # endpoint: the compatibility layer discards the options block, which
+        # silently pins every request to a 4096-token context. See llm.py.
+        "module": "requests",
+        # qwen3:4b was the best measured local option on an 8GB card: it is the
+        # only model tried that stayed 100% on GPU at a 16k context (5.1GB
+        # loaded) and the only one that extracted real deadlines and award
+        # amounts from live listing pages. llama3.2:3b fits but returns
+        # navigation links as grants and never found a deadline; deepseek-r1:8b
+        # spills to CPU at 7.8GB.
+        "default_model": "qwen3:4b",
         "needs_api_key": "",
     },
     "OpenAI": {
