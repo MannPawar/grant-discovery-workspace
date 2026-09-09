@@ -1,7 +1,7 @@
 [project]
 name = "grant-discovery-workspace"
 version = "0.1.0"
-description = "Configurable grant discovery and proposal drafting workspace for any applicant type"
+description = "Grant Central Station: configurable grant discovery and proposal drafting for any applicant type"
 readme = "README.md"
 license = { file = "LICENSE" }
 

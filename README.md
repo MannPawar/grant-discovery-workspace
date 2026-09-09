@@ -1,4 +1,4 @@
-# Grant Discovery and Proposal Workspace
+# Grant Central Station (GCS)
 
 A Streamlit application that helps an applicant find relevant grant opportunities and draft applications grounded in their own past submissions.
 
