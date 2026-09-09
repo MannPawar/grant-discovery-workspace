@@ -179,9 +179,23 @@ def _clean_listing_html(html: str, base_url: str, max_links: int = 60, max_chars
         if len(links) >= max_links:
             break
 
-    text_blob = compact(soup.get_text(" ", strip=True))[:max_chars]
-    money_hints = list(dict.fromkeys(MONEY_PATTERN.findall(text_blob)))[:8]
-    date_hints = list(dict.fromkeys(DATE_PATTERN.findall(text_blob)))[:8]
+    full_text = compact(soup.get_text(" ", strip=True))
+    text_blob = full_text[:max_chars]
+    # Scan the WHOLE page for hints, not just the excerpt the model is shown.
+    # A listing page leads with boilerplate, so on a large page the first
+    # max_chars is mostly chrome and the deadlines sit past the cut. Deriving
+    # hints from the truncated blob meant date_hints came back empty on exactly
+    # the pages that did carry dates, and the model was then told the page had
+    # no dates on it.
+    #
+    # Note this is deliberately NOT solved by enlarging max_chars. Raising the
+    # excerpt to 15k was measured: it pushed the three richest sources
+    # (GrantWatch, Instrumentl, The Grant Portal) past the payload size where a
+    # 3B local model still emits valid JSON, and all three dropped from working
+    # extraction to zero grants. Hints are a dozen short strings, so they widen
+    # what the model can see without growing the prompt materially.
+    money_hints = list(dict.fromkeys(MONEY_PATTERN.findall(full_text)))[:12]
+    date_hints = list(dict.fromkeys(DATE_PATTERN.findall(full_text)))[:12]
 
     return {
         "links": links,
@@ -215,11 +229,28 @@ def _lightly_clean_html(html: str, base_url: str, max_chars: int = 14000) -> str
 # LLM JSON helpers — strict, deterministic extraction
 # ---------------------------------------------------------------------------
 
+_THINK_BLOCK = re.compile(r"<think(?:ing)?\b[^>]*>.*?</think(?:ing)?>", re.S | re.I)
+_THROUGH_THINK_CLOSE = re.compile(r"^.*?</think(?:ing)?>", re.S | re.I)
+
+
 def _force_json(raw: str) -> object | None:
     """Best-effort JSON extraction from a possibly-noisy LLM response."""
     if not raw:
         return None
     raw = raw.strip()
+
+    # Reasoning models (deepseek-r1 and similar) emit a <think> block before the
+    # answer. Those blocks routinely contain braces, so the bracket scan below
+    # would start inside the reasoning and never parse. Model agnosticism is a
+    # stated feature of this app, so strip the block rather than excluding the
+    # whole class of model.
+    if "</think" in raw.lower():
+        raw = _THINK_BLOCK.sub("", raw)
+        if "</think" in raw.lower():
+            # Truncated or malformed: keep everything after the last close tag.
+            raw = _THROUGH_THINK_CLOSE.sub("", raw)
+        raw = raw.strip()
+
     # Strip markdown fences
     if raw.startswith("```"):
         raw = re.sub(r"^```[a-zA-Z]*\s*", "", raw)
@@ -229,11 +260,17 @@ def _force_json(raw: str) -> object | None:
         return json.loads(raw)
     except Exception:
         pass
-    # Find the first {...} or [...] block
-    for opener, closer in (("[", "]"), ("{", "}")):
-        start = raw.find(opener)
+    # Scan for an embedded JSON block. Objects are tried before arrays because
+    # every caller expects the {"grants": [...]} envelope; starting at the first
+    # "[" would return the inner array and fail the caller's dict check. Several
+    # candidate starts are tried, since prose before the JSON often contains a
+    # stray brace.
+    for opener, closer in (("{", "}"), ("[", "]")):
         end = raw.rfind(closer)
-        if start != -1 and end != -1 and end > start:
+        if end == -1:
+            continue
+        starts = [i for i, ch in enumerate(raw) if ch == opener and i < end]
+        for start in starts[:6]:
             try:
                 return json.loads(raw[start : end + 1])
             except Exception:
@@ -252,6 +289,77 @@ _AGENT_SYSTEM = (
 )
 
 
+# ---------------------------------------------------------------------------
+# Deterministic sanity checks on what the model returns.
+#
+# The prompt already asks the model to skip navigation and marketing, and it
+# still returns section headings, the source site's own subscription pricing,
+# and the search query restated as an opportunity. Prompt rules are advisory;
+# these are not. Keeping the checks here also keeps the design honest: the model
+# performs perception, fixed code decides what survives.
+# ---------------------------------------------------------------------------
+
+# Award amounts are one-off sums. A recurring price is the source site's own
+# paywall ("$100/month"), and a nine-figure total describes a whole database
+# rather than a single grant. Both were returned by live runs.
+_SUBSCRIPTION_PRICE = re.compile(r"/\s*(?:mo|month|yr|year)\b|per\s+(?:month|year|user|seat)", re.I)
+_IMPLAUSIBLE_AWARD = 500_000_000.0
+
+# Section headings and utility pages that repeatedly came back as opportunities.
+_NAV_TITLES = frozenset({
+    "how to apply", "apply", "apply now", "grants", "our grants", "grant opportunities",
+    "grants & social investments", "grants and social investments", "social investments",
+    "current funding opportunities", "funding opportunities", "for current grantees",
+    "current grantees", "tax status definitions", "eligibility", "faq", "faqs",
+    "about us", "contact us", "search", "resources", "news", "blog",
+    "arts & culture", "american cities", "support our operations", "donate",
+})
+
+
+def _is_query_echo(title: str, funding_goal: str) -> bool:
+    """True when the 'grant' is really the search query handed back.
+
+    Seen on sources that render results via JavaScript: the cleaner delivers a
+    shell page, the model has nothing to extract, and it returns the goal it was
+    given as though it were an opportunity title.
+    """
+    title_tokens, goal_tokens = tokenize(title), tokenize(funding_goal)
+    if not title_tokens or not goal_tokens:
+        return False
+    return len(title_tokens & goal_tokens) / len(title_tokens) >= 0.8
+
+
+def _rejected_as_non_grant(title: str, funding_goal: str) -> str:
+    """Reason this row is not an opportunity, or '' to keep it."""
+    lowered = compact(title).lower().strip().rstrip(":")
+    if lowered in _NAV_TITLES:
+        return "navigation or section heading"
+    if _is_query_echo(title, funding_goal):
+        return "restates the search query"
+    return ""
+
+
+def _sanitized_funding(value: str) -> str:
+    """Blank out amounts that cannot be award sizes, keeping the grant itself.
+
+    A bad amount is not a reason to drop a real opportunity, so this degrades to
+    'Unknown' rather than rejecting the row.
+    """
+    if not value or value == "Unknown":
+        return value
+    if _SUBSCRIPTION_PRICE.search(value):
+        return "Unknown"
+    # Score each amount on its own. parse_money_value strips non-digits from the
+    # whole string, so a range like "$5,000 - $75,000" would otherwise collapse
+    # to 500075000 and trip the guard that is meant to catch database totals.
+    amounts = [parse_money_value(m) for m in MONEY_PATTERN.findall(value)]
+    if not amounts:
+        amounts = [parse_money_value(value)]
+    if max(amounts) >= _IMPLAUSIBLE_AWARD:
+        return "Unknown"
+    return value
+
+
 def _agent_call(llm_config: dict, system_prompt: str, user_prompt: str) -> str:
     """Wrap call_llm and pin the agent to temperature=0 for deterministic extraction.
 
@@ -259,6 +367,13 @@ def _agent_call(llm_config: dict, system_prompt: str, user_prompt: str) -> str:
     produce the same JSON every time. We override whatever temperature the user
     set globally without mutating their config dict.
     """
+    # Thinking is deliberately left at the model's default rather than switched
+    # off. Measured on qwen3:4b via Ollama 0.30.8: with the default, the
+    # scratchpad goes to its own "thinking" field and content comes back as 86
+    # characters of clean JSON. With think=False the model reasons anyway, but
+    # unseparated, so content came back as 11,880 characters of prose with the
+    # JSON buried inside it, using more tokens and taking longer. Separated
+    # reasoning is the better contract for an extractor.
     deterministic_config = {**llm_config, "temperature": 0.0}
     return call_llm(system_prompt, user_prompt, deterministic_config) or ""
 
@@ -304,7 +419,15 @@ def _agent_extract_grants_from_listing(
         " 3. For fields where the page does not state a value, set the field to null. "
         "Do NOT invent funding amounts, deadlines, or eligibility text.\n"
         " 4. If the page text mentions a money amount or deadline near a specific grant "
-        "title, you may attribute it to that grant.\n"
+        "title, you may attribute it to that grant. date_strings_seen_on_page lists every "
+        "date found anywhere on the page, including past the excerpt; use one only when "
+        "the excerpt ties it to that specific grant.\n"
+        " 4b. funding_amount is the award an applicant could receive. It is NOT the "
+        "source website's own subscription price (anything per month or per year), and "
+        "NOT a total of all grants in a database. If the only figures on the page are "
+        "those, set funding_amount to null.\n"
+        " 4c. Never return the funding_goal text as a grant title. If the page yields no "
+        "real opportunities, return an empty list.\n"
         " 5. Where parsing is ambiguous (e.g. truncated titles, vague summaries), use "
         "your best judgment to produce a clean human-readable title and a 1-3 sentence "
         "summary in your own words grounded in the page text.\n"
@@ -340,6 +463,8 @@ def _agent_extract_grants_from_listing(
             confidence = 0.0
         if confidence < 0.35:
             continue
+        if _rejected_as_non_grant(title, funding_goal):
+            continue
 
         def _val(key: str, default: str) -> str:
             v = item.get(key)
@@ -355,7 +480,7 @@ def _agent_extract_grants_from_listing(
                 search_url=source_url,
                 summary=_val("summary", "Identified by AI agent from source listing.")[:900],
                 deadline=_val("deadline", "Unknown"),
-                funding_amount=_val("funding_amount", "Unknown"),
+                funding_amount=_sanitized_funding(_val("funding_amount", "Unknown")),
                 eligibility=_val("eligibility", "Unknown"),
                 location=_val("location", "Unspecified"),
                 status=_val("status", "Listed"),
@@ -455,6 +580,8 @@ def _agent_extract_grants_manual(
         # Manual mode threshold is slightly higher since signal is noisier.
         if confidence < 0.45:
             continue
+        if _rejected_as_non_grant(title, funding_goal):
+            continue
 
         def _val(key: str, default: str) -> str:
             v = item.get(key)
@@ -470,7 +597,7 @@ def _agent_extract_grants_manual(
                 search_url=source_url,
                 summary=_val("summary", "Recovered by AI agent in manual mode from messy markup.")[:900],
                 deadline=_val("deadline", "Unknown"),
-                funding_amount=_val("funding_amount", "Unknown"),
+                funding_amount=_sanitized_funding(_val("funding_amount", "Unknown")),
                 eligibility=_val("eligibility", "Unknown"),
                 location=_val("location", "Unspecified"),
                 status=_val("status", "Listed"),
