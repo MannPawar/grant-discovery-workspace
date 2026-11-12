@@ -20,6 +20,7 @@ from grant_workspace.config import (
     MAX_STORED_GRANT_AGE_DAYS,
     MINIMUM_PASSING_SCORE,
     ORG_PROFILE,
+    SCORING_WEIGHTS,
 )
 from grant_workspace.llm import call_llm
 from grant_workspace.models import GrantOpportunity, SourceSearchRecord
@@ -142,18 +143,62 @@ def parse_custom_sources(raw: str) -> list[SourceTarget]:
 # Deterministic HTML cleaning — feed only what the LLM needs
 # ---------------------------------------------------------------------------
 
+_LINK_CONTEXT_CHARS = 320
+
+
+def _link_context(anchor, link_text: str, max_chars: int = _LINK_CONTEXT_CHARS) -> str:
+    """Text of the listing row a link sits in: the largest enclosing element that
+    still reads as one entry rather than the whole list.
+
+    Without this the model received titles and dates as two unrelated lists, and
+    since it is told never to attribute a date it cannot tie to a grant, it
+    correctly attributed none. On Simpler.Grants.gov the row reads "Close date Nov
+    18, 2026 Status Open Title ... Award min $5,000", which ties every field to
+    its title.
+    """
+    own_href = anchor.get("href", "").strip()
+    best = ""
+    node = anchor
+    for _ in range(7):
+        node = node.parent
+        if node is None:
+            break
+        # A row ends where the next entry begins: once this element holds a
+        # second, different link, it is the list rather than one item in it.
+        # A length cap alone is not enough, since a short list fits under it.
+        others = {
+            a.get("href", "").strip()
+            for a in node.find_all("a", href=True)
+            if len(compact(a.get_text(" ", strip=True))) >= 4
+        } - {own_href}
+        if others:
+            break
+        text = compact(node.get_text(" ", strip=True))
+        if len(text) > max_chars:
+            break
+        if len(text) > len(link_text) + 15:
+            best = text
+    return best
+
+
 def _clean_listing_html(html: str, base_url: str, max_links: int = 60, max_chars: int = 5000) -> dict:
     """Strip a listing/search-results page down to anchors + visible text.
 
     Returns a dict with:
-        - links: [{href, text}] absolute URLs, filtered to plausible grant pages
+        - links: [{href, text, context}] absolute URLs, filtered to plausible
+          grant pages; context is the text of the link's own listing row
         - text:  short cleaned visible-text excerpt
         - money_hints: list of $ amounts found
         - date_hints: list of date strings found
     """
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav", "form"]):
+    for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav", "form", "dialog"]):
         tag.decompose()
+    # Sign-in modals and cookie or ".gov" banners render as ordinary divs. On
+    # Simpler.Grants.gov they filled 4,465 of the 5,000-character excerpt, and the
+    # results began exactly where the excerpt was cut.
+    for el in soup.select('[role="dialog"], [aria-modal="true"], [role="banner"], .usa-banner, .usa-modal'):
+        el.decompose()
 
     base_host = urlparse(base_url).netloc
     seen: set[str] = set()
@@ -175,7 +220,11 @@ def _clean_listing_html(html: str, base_url: str, max_links: int = 60, max_chars
         if lowered in {"home", "login", "sign in", "sign up", "next", "previous", "menu", "search"}:
             continue
         seen.add(absolute)
-        links.append({"href": absolute, "text": text[:220], "host": urlparse(absolute).netloc})
+        entry = {"href": absolute, "text": text[:220], "host": urlparse(absolute).netloc}
+        context = _link_context(anchor, text)
+        if context:
+            entry["context"] = context
+        links.append(entry)
         if len(links) >= max_links:
             break
 
@@ -418,6 +467,11 @@ def _agent_extract_grants_from_listing(
         "absolute URL from candidate_links.\n"
         " 3. For fields where the page does not state a value, set the field to null. "
         "Do NOT invent funding amounts, deadlines, or eligibility text.\n"
+        " 3b. Each candidate link may carry a 'context' field: the text of that link's own "
+        "row in the listing. Values in a link's context belong to that grant, so use them. "
+        "The deadline is the CLOSE date, due date, or application deadline, never a "
+        "'posted date' or 'last updated' date. 'TBD' or '--' means unknown: use null. "
+        "An award range such as 'Award min $5,000 Award max $50,000' is the funding_amount.\n"
         " 4. If the page text mentions a money amount or deadline near a specific grant "
         "title, you may attribute it to that grant. date_strings_seen_on_page lists every "
         "date found anywhere on the page, including past the excerpt; use one only when "
@@ -619,23 +673,95 @@ class SearchContext:
     llm_config: dict
 
 
+_QUERY_STOPWORDS = frozenset(
+    "a an the and or of for in on to with by at from into across about as is are be "
+    "our their its this that these those who which".split()
+)
+# Words that describe almost any grant and so narrow nothing in a search engine.
+_QUERY_FILLER = frozenset(
+    "program programs project projects initiative initiatives service services support "
+    "access area areas underserved based related focused local new grant grants funding "
+    "fund funds organization organizations nonprofit nonprofits effort efforts activities "
+    "opportunities opportunity".split()
+)
+_QUERY_TOKEN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def search_query_variants(funding_goal: str, max_variants: int = 3) -> list[str]:
+    """Short keyword queries derived from a natural-language funding goal.
+
+    Search boxes on grant portals generally require every word to match, so the
+    goal typed as a sentence returns nothing. Measured on Simpler.Grants.gov:
+    "after-school education programs for underserved youth" returned 0 results,
+    "education youth" returned 46. No single pair of words wins every goal
+    ("after-school education" found 4), so each adjacent pair of content words is
+    queried and the pages are merged; ranking narrows the combined set, which is
+    how the app is meant to work: broad search first, then rank.
+    """
+    terms: list[str] = []
+    for tok in _QUERY_TOKEN.findall((funding_goal or "").lower()):
+        if tok in _QUERY_STOPWORDS or tok in _QUERY_FILLER or tok in terms:
+            continue
+        terms.append(tok)
+    if not terms:
+        return [funding_goal]
+    if len(terms) == 1:
+        return terms
+    return [f"{a} {b}" for a, b in zip(terms, terms[1:])][:max_variants]
+
+
+def _merge_cleaned(pages: list[dict], max_links: int = 60) -> dict:
+    """Combine several cleaned result pages into one payload for a single model
+    call. Links interleave so every query contributes to what the model sees."""
+    merged_links: list[dict] = []
+    seen: set[str] = set()
+    for i in range(max(len(p["links"]) for p in pages)):
+        for page in pages:
+            if i < len(page["links"]) and page["links"][i]["href"] not in seen:
+                seen.add(page["links"][i]["href"])
+                merged_links.append(page["links"][i])
+    return {
+        "links": merged_links[:max_links],
+        "text": pages[0]["text"],
+        "money_hints": list(dict.fromkeys(h for p in pages for h in p["money_hints"]))[:12],
+        "date_hints": list(dict.fromkeys(h for p in pages for h in p["date_hints"]))[:12],
+        "base_host": pages[0]["base_host"],
+    }
+
+
 def _search_one_source(target: SourceTarget, context: SearchContext) -> tuple[list[GrantOpportunity], SourceSearchRecord]:
-    url = target.render(context.funding_goal, ORG_PROFILE["applicant_type"])
-    try:
-        response = context.session.get(url, timeout=30)
-        response.raise_for_status()
-    except requests.RequestException as exc:
+    applicant = ORG_PROFILE["applicant_type"]
+    if "{q}" in target.url_template:
+        queries = search_query_variants(context.funding_goal)
+    else:
+        queries = [context.funding_goal]  # standing listing: the query is not used
+
+    fetched: list[tuple[str, requests.Response]] = []
+    last_error = ""
+    for q in queries:
+        page_url = target.render(q, applicant)
+        try:
+            resp = context.session.get(page_url, timeout=30)
+            resp.raise_for_status()
+            fetched.append((page_url, resp))
+        except requests.RequestException as exc:
+            last_error = exc.__class__.__name__
+
+    if not fetched:
         return [], SourceSearchRecord(
             source_name=target.name,
             query=context.funding_goal,
             attempted=True,
             result_count=0,
-            notes=f"Fetch failed: {exc.__class__.__name__}.",
+            notes=f"Fetch failed: {last_error}.",
         )
 
-    cleaned = _clean_listing_html(response.text, base_url=url)
+    url, response = fetched[0]
+    cleaned = _merge_cleaned([_clean_listing_html(r.text, base_url=u) for u, r in fetched])
     structured_signal = bool(cleaned["links"]) and len(cleaned["text"]) >= 400
     notes_parts: list[str] = []
+    if len(queries) > 1:
+        notes_parts.append("queried " + ", ".join(f"'{q}'" for q in queries))
     grants: list[GrantOpportunity] = []
 
     if structured_signal:
@@ -788,15 +914,16 @@ def rank_opportunity(
             location_score = 0.0
             is_country_mismatch = True
 
-    weighted_total = (
-        goal_score * 0.26
-        + mission_score * 0.22
-        + applicant_fit_score * 0.14
-        + deadline_score * 0.10
-        + funding_score * 0.08
-        + evidence_score * 0.12
-        + location_score * 0.08
-    )
+    factor_scores = {
+        "goal_alignment": goal_score,
+        "mission_alignment": mission_score,
+        "applicant_fit": applicant_fit_score,
+        "deadline_quality": deadline_score,
+        "funding_level": funding_score,
+        "evidence_alignment": evidence_score,
+        "location_alignment": location_score,
+    }
+    weighted_total = sum(factor_scores[k] * w for k, w in SCORING_WEIGHTS.items())
 
     if is_country_mismatch:
         weighted_total = 0.0

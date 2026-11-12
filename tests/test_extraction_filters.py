@@ -92,6 +92,35 @@ class FundingSanityTests(unittest.TestCase):
         self.assertEqual(_rejected_as_non_grant("Comis Foundation Grant", GOAL), "")
 
 
+class LinkContextTests(unittest.TestCase):
+    """Each link carries its own listing row, so fields stay tied to their title."""
+
+    PAGE = (
+        "<html><body>"
+        "<div role='dialog'>Sign in with Login.gov. " + ("boilerplate " * 400) + "</div>"
+        "<ul>"
+        "<li><span>Close date Nov 18, 2026</span> <span>Status Open</span> "
+        "<a href='/opportunity/1'>Youth Education Foundry</a> <span>Award max $50,000</span></li>"
+        "<li><span>Close date TBD</span> "
+        "<a href='/opportunity/2'>Healthy Lifestyles in Youth</a> <span>Award min $--</span></li>"
+        "</ul></body></html>"
+    )
+
+    def test_each_link_carries_its_own_row(self):
+        links = {l["text"]: l for l in _clean_listing_html(self.PAGE, "https://example.gov")["links"]}
+        first = links["Youth Education Foundry"]["context"]
+        self.assertIn("Nov 18, 2026", first)
+        self.assertIn("$50,000", first)
+        # The neighbouring row's values must not leak into this one.
+        self.assertNotIn("TBD", first)
+        self.assertIn("TBD", links["Healthy Lifestyles in Youth"]["context"])
+
+    def test_sign_in_modal_is_not_in_the_excerpt(self):
+        text = _clean_listing_html(self.PAGE, "https://example.gov")["text"]
+        self.assertNotIn("Login.gov", text)
+        self.assertIn("Youth Education Foundry", text)
+
+
 class HintScanningTests(unittest.TestCase):
     """Hints must be scanned over the whole page, not the truncated excerpt."""
 

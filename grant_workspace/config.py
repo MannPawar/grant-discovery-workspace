@@ -30,6 +30,30 @@ DROP_EXPIRED_STORED_GRANTS = True
 # can never retire. Set to 0 to disable age-based dropping.
 MAX_STORED_GRANT_AGE_DAYS = 365
 
+# Fit-scoring weights. Each factor is scored 0-10 and the total is the weighted
+# sum, so the weights must sum to 1.0; a check below refuses to start otherwise.
+#
+# Retune these for your own organization; nothing else in the code needs to
+# change. Geographic eligibility is not only a weight: when specific countries
+# are selected, a grant mentioning none of them is removed outright regardless
+# of its score.
+SCORING_WEIGHTS: dict[str, float] = {
+    "goal_alignment": 0.26,      # overlap with the funding goal typed for this search
+    "mission_alignment": 0.22,   # overlap with the organization's standing priorities
+    "applicant_fit": 0.14,       # eligibility language matching applicant_type
+    "evidence_alignment": 0.12,  # outcome language typical of the organization's domain
+    "deadline_quality": 0.10,    # known and open, rolling, or closed
+    "funding_level": 0.08,       # award size
+    "location_alignment": 0.08,  # match against the selected operating area
+}
+
+_weight_total = round(sum(SCORING_WEIGHTS.values()), 6)
+if _weight_total != 1.0:
+    raise ValueError(
+        f"SCORING_WEIGHTS must sum to 1.0, got {_weight_total}. Scores are on a 0-10 "
+        "scale and the weighted sum is shown to users as that same scale."
+    )
+
 # Context window requested from Ollama, in tokens.
 #
 # Ollama ignores a model's advertised context length and serves everything with
