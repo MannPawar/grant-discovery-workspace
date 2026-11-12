@@ -1,0 +1,120 @@
+{
+ "measured_at": "2026-11-12T02:15:34+00:00",
+ "machine": {
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.13.5"
+ },
+ "model": "qwen3:4b",
+ "provider": "Ollama (Local)",
+ "goal": "community health clinics in rural areas",
+ "discovery": {
+  "seconds": 828.7,
+  "ranked_results": 15,
+  "shown_max": 20,
+  "model_calls": 16,
+  "model_seconds": 802.0,
+  "fetch_parse_rank_seconds": 26.7,
+  "fetch_and_parse_seconds_in_sources": 26.2,
+  "sources": [
+   {
+    "source": "Simpler.Grants.gov",
+    "seconds": 126.5,
+    "model_seconds": 125.4,
+    "model_calls": 1,
+    "grants": 6,
+    "note": "queried 'community health', 'health clinics', 'clinics rural' \u2192 structured pass"
+   },
+   {
+    "source": "Web Search",
+    "seconds": 115.6,
+    "model_seconds": 114.8,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "queried 'community health', 'health clinics', 'clinics rural' \u2192 structured pass failed: Error: model produced only reasoning and no answer; raise OLLAMA_NUM_CTX"
+   },
+   {
+    "source": "Terra Viva Grants",
+    "seconds": 110.2,
+    "model_seconds": 106.3,
+    "model_calls": 1,
+    "grants": 1,
+    "note": "queried 'community health', 'health clinics', 'clinics rural' \u2192 structured pass"
+   },
+   {
+    "source": "Proposals for NGOs",
+    "seconds": 52.5,
+    "model_seconds": 50.5,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "queried 'community health', 'health clinics', 'clinics rural' \u2192 structured pass (no grants) \u2192 manual mode (no grants)"
+   },
+   {
+    "source": "Skoll Foundation",
+    "seconds": 84.5,
+    "model_seconds": 70.9,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "queried 'community health', 'health clinics', 'clinics rural' \u2192 structured pass (no grants) \u2192 manual mode (no grants)"
+   },
+   {
+    "source": "Philanthropy News Digest RFPs",
+    "seconds": 28.8,
+    "model_seconds": 28.2,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "structured pass (no grants) \u2192 manual mode (no grants)"
+   },
+   {
+    "source": "The Grant Portal",
+    "seconds": 124.3,
+    "model_seconds": 122.9,
+    "model_calls": 1,
+    "grants": 6,
+    "note": "structured pass"
+   },
+   {
+    "source": "GrantWatch",
+    "seconds": 0.3,
+    "model_seconds": 0,
+    "model_calls": 0,
+    "grants": 0,
+    "note": "Fetch failed: HTTPError."
+   },
+   {
+    "source": "Instrumentl",
+    "seconds": 100.8,
+    "model_seconds": 99.6,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "structured pass (no grants) \u2192 manual mode (no grants)"
+   },
+   {
+    "source": "Kresge Foundation",
+    "seconds": 36.4,
+    "model_seconds": 35.8,
+    "model_calls": 2,
+    "grants": 0,
+    "note": "structured pass (no grants) \u2192 manual mode (no grants)"
+   },
+   {
+    "source": "Gates Foundation",
+    "seconds": 48.4,
+    "model_seconds": 47.7,
+    "model_calls": 1,
+    "grants": 2,
+    "note": "structured pass"
+   }
+  ]
+ },
+ "drafting": {
+  "grant": "Conservation, Food and Health Foundation \u2014 Local Project Support",
+  "seconds": 210.7,
+  "sections": 11,
+  "model_calls": 12,
+  "model_seconds": 208.9,
+  "question_discovery_seconds": 85.05,
+  "seconds_per_section": 11.3,
+  "sections_note": "Derived from the call log: one question-discovery call plus one call per section. The original run's script read the wrong attribute and printed 0."
+ },
+ "placeholder_corpus": true
+}
