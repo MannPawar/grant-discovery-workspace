@@ -55,7 +55,7 @@ Stored grants that have visibly closed are dropped before merging, controlled by
 
 Whatever gets dropped is reported in the per-run search audit, so a shrinking result count is explainable rather than mysterious.
 
-Expiry applies to stored grants, not to live ones. If a source is currently advertising an opportunity, that listing is treated as better evidence than a date string parsed out of it.
+Grants found live are checked too, controlled by `DROP_EXPIRED_LIVE_GRANTS`. Some sources keep old calls online indefinitely: an audit of live results found 3 of 5 extracted dated deadlines had already passed, one from 2019. A live grant is hidden only when its own listing shows a passed deadline or a closed status; the count appears in the search audit under "Expired listings". Rolling and unparseable deadlines are never treated as passed, and an ambiguous date such as `06/10/2026` (June or October, depending on the source's country) only counts as passed if both readings are in the past.
 
 ## Run locally
 

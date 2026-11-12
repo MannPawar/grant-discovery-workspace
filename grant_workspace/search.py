@@ -13,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from grant_workspace.config import (
+    DROP_EXPIRED_LIVE_GRANTS,
     DROP_EXPIRED_STORED_GRANTS,
     GRANT_SOURCES,
     MAX_RESULTS,
@@ -1091,6 +1092,53 @@ def _parse_timestamp(text: str) -> date | None:
         return None
 
 
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b")
+
+
+def deadline_has_passed(text: str, today: date | None = None) -> bool:
+    """True only when the deadline has passed under every plausible reading.
+
+    "06/10/2026" is 10 June in US order and 6 October in most other places, and
+    sources here are international. When both day and month could be either,
+    the deadline counts as passed only if both readings are in the past: hiding
+    a grant that is still open is the worse error.
+    """
+    today = today or date.today()
+    if not text or deadline_is_rolling(text):
+        return False
+    parsed = parse_deadline_date(text)
+    if parsed is None or parsed >= today:
+        return False
+    m = _NUMERIC_DATE.search(text)
+    if m:
+        first, second, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if first <= 12 and second <= 12 and first != second:
+            year = year + 2000 if year < 100 else year
+            try:
+                swapped = date(year, second, first)
+            except ValueError:
+                swapped = None
+            if swapped is not None and swapped >= today:
+                return False
+    return True
+
+
+def listing_expiry(opportunity: GrantOpportunity, today: date | None = None) -> str:
+    """Why a grant found live should not be shown, or "" to keep it.
+
+    The discovery audit found 3 of 5 extracted dated deadlines had already passed,
+    one by seven years, because some sources keep old calls online. Until then
+    only stored grants were expired, on the theory that a live listing is better
+    evidence than a parsed date; but here the date came from the live listing.
+    """
+    status = (opportunity.status or "").lower()
+    if any(marker in status for marker in _CLOSED_MARKERS):
+        return "status says closed"
+    if deadline_has_passed(opportunity.deadline, today):
+        return "deadline passed"
+    return ""
+
+
 def stored_grant_staleness(
     opportunity: GrantOpportunity,
     today: date | None = None,
@@ -1107,10 +1155,9 @@ def stored_grant_staleness(
     if any(marker in status for marker in _CLOSED_MARKERS):
         return "status says closed"
 
-    if not deadline_is_rolling(opportunity.deadline):
+    if deadline_has_passed(opportunity.deadline, today):
         deadline = parse_deadline_date(opportunity.deadline)
-        if deadline is not None and deadline < today:
-            return f"deadline passed ({deadline.isoformat()})"
+        return f"deadline passed ({deadline.isoformat()})"
 
     if max_age_days > 0:
         discovered = _parse_timestamp(opportunity.created_at)
@@ -1199,15 +1246,36 @@ def search_and_rank_grants(
         )
 
     fresh_results: list[GrantOpportunity] = []
+    expired_live: dict[str, int] = {}
     for target in targets:
         results, record = _search_one_source(target, context)
         source_records.append(record)
         for opportunity in results:
+            if DROP_EXPIRED_LIVE_GRANTS:
+                reason = listing_expiry(opportunity)
+                if reason:
+                    # Not shown and not stored: an expired call is not a lead.
+                    expired_live[target.name] = expired_live.get(target.name, 0) + 1
+                    continue
             rank_opportunity(opportunity, funding_goal, countries)
             fresh_results.append(opportunity)
             current = opportunities.get(opportunity.dedupe_key())
             if current is None or opportunity.total_score > current.total_score:
                 opportunities[opportunity.dedupe_key()] = opportunity
+
+    if expired_live:
+        total = sum(expired_live.values())
+        detail = ", ".join(f"{n} from {src}" for src, n in sorted(expired_live.items()))
+        source_records.append(
+            SourceSearchRecord(
+                source_name="Expired listings",
+                query=funding_goal,
+                attempted=True,
+                result_count=0,
+                notes=f"{total} grant(s) hidden because the deadline has passed or the "
+                      f"listing says closed ({detail}).",
+            )
+        )
 
     # -----------------------------------------------------------------------
     # Merge in everything previous runs found.

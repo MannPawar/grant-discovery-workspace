@@ -24,6 +24,13 @@ MAX_STORE_CANDIDATES = 500
 # Set False to see everything the store holds regardless of age.
 DROP_EXPIRED_STORED_GRANTS = True
 
+# Hide grants found live whose own listing shows a passed deadline or a closed
+# status. Some sources keep old calls online indefinitely: an audit of live
+# results found 3 of 5 extracted dated deadlines had already passed, one from
+# 2019. Rolling and unparseable deadlines are never treated as passed, and an
+# ambiguous date like 06/10/2026 only counts if both day/month readings are past.
+DROP_EXPIRED_LIVE_GRANTS = True
+
 # Also drop stored grants first recorded more than this many days ago, whatever
 # their deadline says. This is the backstop for the common case of a grant whose
 # deadline never parsed ("Unknown", "See post"), which deadline checking alone
