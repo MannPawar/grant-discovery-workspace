@@ -45,11 +45,37 @@ def main() -> None:
     session = build_session()
     records, timings = [], []
 
+    # Resume: goals already saved by an earlier, interrupted run are kept.
+    if OUT.exists():
+        prior = json.loads(OUT.read_text(encoding="utf-8"))
+        if prior.get("model") == MODEL:
+            records, timings = prior["grants"], prior["source_timings"]
+            log(f"resuming: {len(prior['goals'])} goal(s) already collected")
+    done_goals = {r["goal"] for r in records}
+
+    # Standing listings ignore the query, so their page is identical for every
+    # goal. They are extracted once and the same grants are ranked against each
+    # goal. Disclosed in the analysis: the model does see the goal at extraction
+    # time, so this is a small simplification, and it saves roughly six minutes
+    # of GPU time per goal on an 8GB card.
+    standing = {t.name for t in DEFAULT_SOURCES if "{q}" not in t.url_template}
+    first_goal = next((g for g in GOALS if g in done_goals), None)
+    reusable = [r for r in records if r["goal"] == first_goal and r["source_name"] in standing]
+
     for goal in GOALS:
+        if goal in done_goals:
+            continue
         ctx = SearchContext(session=session, funding_goal=goal, countries=[], llm_config=LLM)
         goal_start = time.time()
         log(f"goal: {goal!r}")
         for target in DEFAULT_SOURCES:
+            if target.name in standing and first_goal is not None:
+                copied = [{**r, "goal": goal} for r in reusable if r["source_name"] == target.name]
+                records.extend(copied)
+                timings.append({"goal": goal, "source": target.name, "seconds": 0.0,
+                                "grants": len(copied), "note": f"reused from {first_goal!r}"})
+                log(f"  {target.name[:28]:30s} {len(copied):2d} grants  (reused, standing listing)")
+                continue
             t0 = time.time()
             try:
                 grants, audit = _search_one_source(target, ctx)
@@ -63,15 +89,18 @@ def main() -> None:
                 records.append({"goal": goal, **asdict(g)})
             log(f"  {target.name[:28]:30s} {len(grants):2d} grants  {elapsed:6.1f}s")
         log(f"  goal total {time.time() - goal_start:.0f}s")
-
-    OUT.write_text(json.dumps({
-        "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "model": MODEL,
-        "goals": GOALS,
-        "source_timings": timings,
-        "grants": records,
-    }, indent=1, ensure_ascii=False), encoding="utf-8")
-    log(f"saved {len(records)} grants to {OUT.relative_to(ROOT)}")
+        # Saved after every goal so a long run that is interrupted still leaves
+        # a usable sample, and analysis can start before the run finishes.
+        done = GOALS[: GOALS.index(goal) + 1]
+        OUT.write_text(json.dumps({
+            "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "model": MODEL,
+            "goals": done,
+            "complete": len(done) == len(GOALS),
+            "source_timings": timings,
+            "grants": records,
+        }, indent=1, ensure_ascii=False), encoding="utf-8")
+        log(f"saved {len(records)} grants ({len(done)}/{len(GOALS)} goals) to {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

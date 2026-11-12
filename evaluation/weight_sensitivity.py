@@ -127,6 +127,14 @@ def load_goal_rows() -> tuple[dict, dict[str, list[dict]]]:
         if key in seen:
             continue
         seen.add(key)
+        rec = dict(rec)
+        # Grants extracted before the scoring fix stored the listing-page excerpt
+        # ahead of their own fields in raw_text, which gave every grant on a page
+        # identical goal-alignment evidence. Keep only the grant-specific part
+        # (the extracted JSON), so old and new records are scored the same way.
+        raw = rec.get("raw_text", "")
+        if "\n\n{" in raw:
+            rec["raw_text"] = raw[raw.index("\n\n{") + 2:]
         grant = GrantOpportunity(**{k: v for k, v in rec.items() if k in fields})
         # countries=[] matches the app's default (Global / International), so
         # the geographic hard gate is off and only the weights decide order.

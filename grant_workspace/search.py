@@ -503,6 +503,7 @@ def _agent_extract_grants_from_listing(
     if not isinstance(grants_raw, list):
         return [], "model returned no parseable JSON"
 
+    row_context = {link["href"]: link.get("context", "") for link in cleaned["links"]}
     out: list[GrantOpportunity] = []
     for item in grants_raw:
         if not isinstance(item, dict):
@@ -538,7 +539,14 @@ def _agent_extract_grants_from_listing(
                 eligibility=_val("eligibility", "Unknown"),
                 location=_val("location", "Unspecified"),
                 status=_val("status", "Listed"),
-                raw_text=(cleaned["text"][:3000] + "\n\n" + json.dumps(item, ensure_ascii=False))[:4000],
+                # The grant's own listing row plus what the model extracted, NOT
+                # the page excerpt. raw_text feeds the fit score, and the excerpt
+                # is identical for every grant on the page, so storing it gave
+                # every grant the same goal-alignment evidence: 19 of 20 sampled
+                # grants scored exactly 10/10 on the highest-weighted factor.
+                raw_text=(
+                    row_context.get(url, "") + "\n\n" + json.dumps(item, ensure_ascii=False)
+                ).strip()[:4000],
             )
         )
     return out, ""
@@ -818,6 +826,34 @@ def _search_one_source(target: SourceTarget, context: SearchContext) -> tuple[li
 # Ranking — unchanged scoring rubric (used by tests, linkedin pipeline, cache)
 # ---------------------------------------------------------------------------
 
+def _content_terms(text: str) -> set[str]:
+    """Words worth matching: no stopwords, no grant-generic filler, no fragments."""
+    return {
+        t for t in tokenize(text or "")
+        if len(t) > 2 and t not in _QUERY_STOPWORDS and t not in _QUERY_FILLER
+    }
+
+
+def _matched_terms(terms: set[str], haystack_tokens: set[str]) -> set[str]:
+    """Terms present in the text, allowing simple word-form variation.
+
+    "education" should match "educational", and "clinic" should match
+    "clinics". Without this, a grant titled "Educational Access Equity Grants"
+    scored zero against an education goal. Prefix matching from five letters up
+    covers plurals and adjectival forms without a stemming dependency.
+    """
+    matched = set()
+    for term in terms:
+        if term in haystack_tokens:
+            matched.add(term)
+        elif len(term) >= 5 and any(
+            tok.startswith(term) or (len(tok) >= 5 and term.startswith(tok))
+            for tok in haystack_tokens
+        ):
+            matched.add(term)
+    return matched
+
+
 def rank_opportunity(
     opportunity: GrantOpportunity,
     funding_goal: str,
@@ -834,13 +870,19 @@ def rank_opportunity(
     ).lower()
     haystack_tokens = tokenize(haystack)
 
-    goal_tokens = tokenize(funding_goal)
-    mission_tokens = tokenize(" ".join(ORG_PROFILE["funding_priorities"] + ORG_PROFILE["keywords"]))
+    # Only words that carry meaning are matched. Counting "for", "in" and
+    # "programs" meant any grant text overlapped any goal: four incidental
+    # matches already hit the 10-point cap.
+    goal_terms = _content_terms(funding_goal)
+    mission_terms = _content_terms(" ".join(ORG_PROFILE["funding_priorities"] + ORG_PROFILE["keywords"]))
 
-    goal_overlap = len(goal_tokens.intersection(haystack_tokens))
-    mission_overlap = len(mission_tokens.intersection(haystack_tokens))
+    goal_matched = _matched_terms(goal_terms, haystack_tokens)
+    mission_overlap = len(_matched_terms(mission_terms, haystack_tokens))
 
-    goal_score = min(10.0, goal_overlap * 2.2 + (2.0 if goal_overlap >= 2 else 0.0))
+    # Share of the goal's key terms the grant mentions, on the 0-10 scale. Read
+    # as "this grant mentions 3 of the 4 things you asked for", which a grants
+    # lead can check, unlike a count against an arbitrary cap.
+    goal_score = round(10.0 * len(goal_matched) / len(goal_terms), 2) if goal_terms else 5.0
     mission_score = min(10.0, mission_overlap * 0.9)
     # Applicant fit is driven by the profile's eligibility terms rather than
     # hardcoded nonprofit language, so the same rubric serves a university, a

@@ -1,0 +1,225 @@
+{
+ "sample": {
+  "model": "qwen3:4b",
+  "collected_at": "2026-11-12T01:10:38+00:00",
+  "goals": {
+   "after-school education programs for underserved youth": 20
+  }
+ },
+ "default_weights": {
+  "goal_alignment": 0.26,
+  "mission_alignment": 0.22,
+  "applicant_fit": 0.14,
+  "evidence_alignment": 0.12,
+  "deadline_quality": 0.1,
+  "funding_level": 0.08,
+  "location_alignment": 0.08
+ },
+ "factor_spread": {
+  "goal_alignment": {
+   "mean": 3.38,
+   "sd": 2.13,
+   "distinct_values": 4
+  },
+  "mission_alignment": {
+   "mean": 1.89,
+   "sd": 0.63,
+   "distinct_values": 3
+  },
+  "applicant_fit": {
+   "mean": 6.85,
+   "sd": 2.23,
+   "distinct_values": 3
+  },
+  "evidence_alignment": {
+   "mean": 4.79,
+   "sd": 0.46,
+   "distinct_values": 3
+  },
+  "deadline_quality": {
+   "mean": 4.65,
+   "sd": 2.52,
+   "distinct_values": 2
+  },
+  "funding_level": {
+   "mean": 5.28,
+   "sd": 0.86,
+   "distinct_values": 3
+  },
+  "location_alignment": {
+   "mean": 5.0,
+   "sd": 0.0,
+   "distinct_values": 1
+  }
+ },
+ "scenarios": {
+  "goal_alignment halved": {
+   "tau_mean": 0.77,
+   "tau_min": 0.77,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "goal_alignment raised 50%": {
+   "tau_mean": 0.88,
+   "tau_min": 0.88,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "goal_alignment removed": {
+   "tau_mean": 0.606,
+   "tau_min": 0.606,
+   "top1_overlap": 0.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 0.8
+  },
+  "mission_alignment halved": {
+   "tau_mean": 0.945,
+   "tau_min": 0.945,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "mission_alignment raised 50%": {
+   "tau_mean": 0.967,
+   "tau_min": 0.967,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 1.0
+  },
+  "mission_alignment removed": {
+   "tau_mean": 0.895,
+   "tau_min": 0.895,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 0.8
+  },
+  "applicant_fit halved": {
+   "tau_mean": 0.88,
+   "tau_min": 0.88,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 1.0
+  },
+  "applicant_fit raised 50%": {
+   "tau_mean": 0.847,
+   "tau_min": 0.847,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "applicant_fit removed": {
+   "tau_mean": 0.625,
+   "tau_min": 0.625,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.333,
+   "top5_overlap": 0.8
+  },
+  "evidence_alignment halved": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "evidence_alignment raised 50%": {
+   "tau_mean": 0.989,
+   "tau_min": 0.989,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 1.0
+  },
+  "evidence_alignment removed": {
+   "tau_mean": 0.978,
+   "tau_min": 0.978,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 0.8
+  },
+  "deadline_quality halved": {
+   "tau_mean": 0.978,
+   "tau_min": 0.978,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "deadline_quality raised 50%": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "deadline_quality removed": {
+   "tau_mean": 0.833,
+   "tau_min": 0.833,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 0.8
+  },
+  "funding_level halved": {
+   "tau_mean": 0.967,
+   "tau_min": 0.967,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.667,
+   "top5_overlap": 1.0
+  },
+  "funding_level raised 50%": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "funding_level removed": {
+   "tau_mean": 0.948,
+   "tau_min": 0.948,
+   "top1_overlap": 1.0,
+   "top3_overlap": 0.333,
+   "top5_overlap": 0.8
+  },
+  "location_alignment halved": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "location_alignment raised 50%": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "location_alignment removed": {
+   "tau_mean": 1.0,
+   "tau_min": 1.0,
+   "top1_overlap": 1.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "equal weights": {
+   "tau_mean": 0.803,
+   "tau_min": 0.803,
+   "top1_overlap": 0.0,
+   "top3_overlap": 1.0,
+   "top5_overlap": 1.0
+  },
+  "local perturbation (~\u00b120%)": {
+   "tau_mean": 0.902,
+   "tau_min": 0.432,
+   "top1_overlap": 0.986,
+   "top3_overlap": 0.823,
+   "top5_overlap": 0.964
+  },
+  "arbitrary weights": {
+   "tau_mean": 0.723,
+   "tau_min": 0.29,
+   "top1_overlap": 0.38,
+   "top3_overlap": 0.689,
+   "top5_overlap": 0.816
+  }
+ }
+}
