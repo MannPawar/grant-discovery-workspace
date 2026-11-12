@@ -912,6 +912,16 @@ with st.sidebar:
         if preset_key and not typed_key.strip():
             st.caption("✅ Using the key configured for this deployment. No account needed.")
         model_name = st.text_input("Model Name", value=provider_spec["default_model"])
+        # The paper states the interface makes the cloud trade-off explicit
+        # rather than defaulting to a cloud provider silently. A hosted
+        # instance has no local model, so it must preselect one; this is where
+        # that choice is stated, next to the control that makes it.
+        st.warning(
+            f"**This uses a cloud model ({llm_provider}).** Grant pages, your funding goal, "
+            "and the text of any documents you upload are sent to that provider. For fully "
+            "private operation, run the app on your own machine with Ollama, where nothing "
+            "leaves the computer."
+        )
 
     # The SDK for each provider is imported lazily inside call_llm, so a missing
     # package surfaces only when someone picks it. Check up front instead.
