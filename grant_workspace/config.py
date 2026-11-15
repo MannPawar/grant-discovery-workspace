@@ -277,7 +277,13 @@ LLM_PROVIDERS: dict[str, dict[str, str]] = {
     "OpenRouter": {
         "module": "openai",
         "secret_name": "OPENROUTER_API_KEY",
-        "default_model": "openai/gpt-oss-120b:free",
+        # Free tier, 1M-token context. Chosen by running four free models through
+        # the real extraction pipeline on the same four live sources: it matched
+        # the others on grants, deadlines and amounts found and was 3-7x faster
+        # (53s vs 153-388s), about 9x faster than local qwen3:4b. The free
+        # Inkling 2 Small was the first choice but OpenRouter only serves it to
+        # approved agent apps ("Gate Free Endpoints by Agentic Harness", 403).
+        "default_model": "particle-ai/particle-1:free",
         "needs_api_key": "yes",
     },
 }
