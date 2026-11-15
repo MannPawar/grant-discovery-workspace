@@ -30,6 +30,36 @@ from grant_workspace.search import rank_opportunity  # noqa: E402
 
 RESULTS = ROOT / "evaluation" / "results"
 FACTORS = list(SCORING_WEIGHTS)
+
+# The weights published in the paper (Table 2). Any other set under test is also
+# compared against these, so a change can be justified by how much it moves the
+# ranking relative to what was published.
+PUBLISHED = {
+    "goal_alignment": 0.26, "mission_alignment": 0.22, "applicant_fit": 0.14,
+    "evidence_alignment": 0.12, "deadline_quality": 0.10, "funding_level": 0.08,
+    "location_alignment": 0.08,
+}
+
+# The set being analysed: the app's configured weights unless --weights is given.
+BASE: dict[str, float] = dict(SCORING_WEIGHTS)
+
+
+def parse_weights(spec: str) -> dict[str, float]:
+    """'goal_alignment=0.3,mission_alignment=0.2,...' -> a full weight set.
+
+    Factors not named keep their configured weight. The result must sum to 1,
+    because the score is shown on the same 0-10 scale as the factors.
+    """
+    w = dict(SCORING_WEIGHTS)
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        name, _, value = part.partition("=")
+        if name.strip() not in w:
+            raise SystemExit(f"unknown factor {name!r}; expected one of {', '.join(w)}")
+        w[name.strip()] = float(value)
+    total = round(sum(w.values()), 6)
+    if total != 1.0:
+        raise SystemExit(f"weights sum to {total}, not 1.0: {w}")
+    return w
 SEED = 20261111
 N_RANDOM = 2000
 TOP_K = (1, 3, 5)
@@ -89,8 +119,10 @@ def dirichlet(rng: random.Random, alphas: list[float]) -> dict[str, float]:
 # --------------------------------------------------------------------------- #
 
 def scenarios(rng: random.Random) -> dict[str, list[dict[str, float]]]:
-    base = dict(SCORING_WEIGHTS)
+    base = dict(BASE)
     out: dict[str, list[dict[str, float]]] = {}
+    if base != PUBLISHED:
+        out["published Table 2 weights"] = [dict(PUBLISHED)]
 
     for f in FACTORS:
         for label, scale in (("halved", 0.5), ("raised 50%", 1.5), ("removed", 0.0)):
@@ -146,6 +178,16 @@ def load_goal_rows() -> tuple[dict, dict[str, list[dict]]]:
 
 
 def main() -> None:
+    global BASE
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--weights", help="weights to test, e.g. goal_alignment=0.30,location_alignment=0.04 "
+                                      "(unnamed factors keep their configured value; must sum to 1)")
+    args = ap.parse_args()
+    if args.weights:
+        BASE = parse_weights(args.weights)
+    suffix = "" if BASE == dict(SCORING_WEIGHTS) else "_custom"
+
     sample, by_goal = load_goal_rows()
     rng = random.Random(SEED)
     scen = scenarios(rng)
@@ -166,7 +208,7 @@ def main() -> None:
             for rows in by_goal.values():
                 if len(rows) < 3:
                     continue
-                base_scores = totals(rows, SCORING_WEIGHTS)
+                base_scores = totals(rows, BASE)
                 new_scores = totals(rows, weights)
                 taus.append(kendall_tau_b(base_scores, new_scores))
                 bo, no = order(base_scores), order(new_scores)
@@ -184,12 +226,13 @@ def main() -> None:
             "collected_at": sample["collected_at"],
             "goals": {g: len(rows) for g, rows in by_goal.items()},
         },
-        "default_weights": SCORING_WEIGHTS,
+        "default_weights": BASE,
+        "published_weights": PUBLISHED,
         "factor_spread": factor_spread,
         "scenarios": results,
     }
-    (RESULTS / "weight_sensitivity.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
-    (RESULTS / "weight_sensitivity.md").write_text(report(payload), encoding="utf-8")
+    (RESULTS / f"weight_sensitivity{suffix}.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    (RESULTS / f"weight_sensitivity{suffix}.md").write_text(report(payload), encoding="utf-8")
     print(report(payload))
 
 
