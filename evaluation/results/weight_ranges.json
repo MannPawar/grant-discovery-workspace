@@ -1,0 +1,58 @@
+[
+ {
+  "factor": "goal_alignment",
+  "weight": 0.26,
+  "top1_low": 0.103,
+  "top1_high": 0.432,
+  "top5_low": 0.066,
+  "top5_high": 0.376
+ },
+ {
+  "factor": "mission_alignment",
+  "weight": 0.22,
+  "top1_low": 0.0,
+  "top1_high": 0.373,
+  "top5_low": 0.063,
+  "top5_high": 0.673
+ },
+ {
+  "factor": "applicant_fit",
+  "weight": 0.14,
+  "top1_low": 0.003,
+  "top1_high": 0.795,
+  "top5_low": 0.054,
+  "top5_high": 0.281
+ },
+ {
+  "factor": "evidence_alignment",
+  "weight": 0.12,
+  "top1_low": 0.0,
+  "top1_high": 0.317,
+  "top5_low": 0.001,
+  "top5_high": 0.702
+ },
+ {
+  "factor": "deadline_quality",
+  "weight": 0.1,
+  "top1_low": 0.0,
+  "top1_high": 0.314,
+  "top5_low": 0.027,
+  "top5_high": 0.365
+ },
+ {
+  "factor": "funding_level",
+  "weight": 0.08,
+  "top1_low": 0.041,
+  "top1_high": 0.416,
+  "top5_low": 0.001,
+  "top5_high": 0.215
+ },
+ {
+  "factor": "location_alignment",
+  "weight": 0.08,
+  "top1_low": 0.0,
+  "top1_high": null,
+  "top5_low": 0.0,
+  "top5_high": null
+ }
+]

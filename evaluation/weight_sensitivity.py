@@ -147,8 +147,18 @@ def scenarios(rng: random.Random) -> dict[str, list[dict[str, float]]]:
 # Main
 # --------------------------------------------------------------------------- #
 
-def load_goal_rows() -> tuple[dict, dict[str, list[dict]]]:
+def load_goal_rows(drop_expired: bool = False) -> tuple[dict, dict[str, list[dict]]]:
+    """Score every unique grant in the sample against its goal.
+
+    drop_expired applies the app's own rule for hiding live grants whose listing
+    shows a passed deadline, judged as of the day the sample was collected, so
+    the analysis describes only rankings the app would actually show.
+    """
+    from datetime import date
+    from grant_workspace.search import listing_expiry
+
     sample = json.loads((RESULTS / "grant_sample.json").read_text(encoding="utf-8"))
+    as_of = date.fromisoformat(sample["collected_at"][:10])
     by_goal: dict[str, list[dict]] = {}
     seen: set[tuple[str, str, str]] = set()
     fields = set(GrantOpportunity.__dataclass_fields__)
@@ -168,6 +178,8 @@ def load_goal_rows() -> tuple[dict, dict[str, list[dict]]]:
         if "\n\n{" in raw:
             rec["raw_text"] = raw[raw.index("\n\n{") + 2:]
         grant = GrantOpportunity(**{k: v for k, v in rec.items() if k in fields})
+        if drop_expired and listing_expiry(grant, as_of):
+            continue
         # countries=[] matches the app's default (Global / International), so
         # the geographic hard gate is off and only the weights decide order.
         scored = rank_opportunity(grant, goal, [])
