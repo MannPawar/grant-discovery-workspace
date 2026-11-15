@@ -41,6 +41,13 @@ if not SECRETS.exists():
         "fill in the two values.",
     )
 
+if SECRETS.read_bytes().startswith(b"\xef\xbb\xbf"):
+    die("secrets file",
+        "The file starts with an invisible byte-order mark (BOM). Windows Notepad "
+        "and PowerShell add one, and TOML parsers then reject the first line.",
+        "In Notepad: File, Save As, set Encoding to 'UTF-8' (not 'UTF-8 with BOM'), "
+        "save over the same file.")
+
 try:
     conf = tomllib.loads(SECRETS.read_text(encoding="utf-8"))
 except tomllib.TOMLDecodeError as exc:
@@ -74,22 +81,25 @@ headers = {
     "Content-Type": "application/json",
 }
 
-# 2. Reachability -----------------------------------------------------------
+# 2. Reachability and key, checked against the table the app uses ------------
+# Not against the API root: Supabase now serves /rest/v1/ only to secret keys,
+# so a valid publishable or anon key gets 401 there ("Secret API key
+# required") even though every call the app makes succeeds. The app never
+# touches the root, so neither does this check.
 try:
-    r = requests.get(rest + "/", headers=headers, timeout=15)
+    r = requests.get(f"{rest}/{TABLE}", headers=headers, params={"select": "id", "limit": "1"}, timeout=20)
 except requests.exceptions.RequestException as exc:
     die("connection", f"Could not reach {rest}: {exc}",
         "Check the project URL and that the project is not paused. Free "
         "projects pause after a week idle; resume it from the dashboard.")
 
 if r.status_code in (401, 403):
-    die("authentication", f"PostgREST rejected the key ({r.status_code}).",
+    die("authentication", f"PostgREST rejected the key ({r.status_code}): {r.text[:160]}",
         "The key is wrong or belongs to another project. Copy the anon / "
-        "public key from THIS project's API settings.")
+        "publishable key from THIS project's API settings, not the secret key.")
 print(f"{OK}  project reachable and key accepted")
 
 # 3. Table exists -----------------------------------------------------------
-r = requests.get(f"{rest}/{TABLE}", headers=headers, params={"select": "id", "limit": "1"}, timeout=20)
 if r.status_code == 404 or (r.status_code == 400 and "does not exist" in r.text):
     die("table", f"Table {TABLE!r} not found.",
         "Open the Supabase SQL editor, paste the contents of schema.sql, Run.")
