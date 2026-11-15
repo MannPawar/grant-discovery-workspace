@@ -56,10 +56,22 @@ corpus directories are too.
 
 ### 2. Get a free OpenRouter key
 
-Sign up at [openrouter.ai](https://openrouter.ai), create an API key. The
-configured default model is `openai/gpt-oss-120b:free`, which is free-tier, so a
-public instance costs nothing to run. Rate limits apply, which is fine for a
-demo and for a paper link.
+Sign up at [openrouter.ai](https://openrouter.ai) and create an API key. The
+configured default model is `particle-ai/particle-1:free`, so a public instance
+costs nothing to run. It was chosen by running four free models through the real
+extraction pipeline on the same live sources: it found as many grants, deadlines
+and amounts as the others and was 3 to 7 times faster.
+
+Two limits to plan around:
+
+- **Free-tier accounts get 50 free-model requests a day,** across all users of
+  the deployment. One search plus a draft uses about 28, so a free account
+  supports roughly one full run a day. OpenRouter raises the daily limit for
+  accounts that have bought credit; check its current terms.
+- **Some free models are not available to this app.** The free variant of
+  Inkling 2 Small, for example, is served only to agent tools on OpenRouter's
+  approved list and returns 403 otherwise. Test a model with your key before
+  making it the default.
 
 ### 3. Set up Supabase
 
@@ -84,11 +96,15 @@ tabs stay empty, and the paper names the Supabase backend explicitly.
 
 ```toml
 SUPABASE_URL = "https://YOUR-PROJECT-REF.supabase.co"
-SUPABASE_KEY = "your-anon-key"
+SUPABASE_KEY = "your-anon-or-publishable-key"
 OPENROUTER_API_KEY = "sk-or-v1-..."
 ```
 
+   `SUPABASE_URL` is the project address only, without `/rest/v1`.
+
 5. Deploy. First build takes a few minutes while dependencies install.
+6. Apps from a private repository start private. To let anyone open it: **Share**
+   (top right of the app), then set who can view it to public.
 
 ### 5. Check the deployed instance
 

@@ -17,6 +17,15 @@
   "funding_level": 0.08,
   "location_alignment": 0.08
  },
+ "published_weights": {
+  "goal_alignment": 0.26,
+  "mission_alignment": 0.22,
+  "applicant_fit": 0.14,
+  "evidence_alignment": 0.12,
+  "deadline_quality": 0.1,
+  "funding_level": 0.08,
+  "location_alignment": 0.08
+ },
  "factor_spread": {
   "goal_alignment": {
    "mean": 2.46,

@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "Grant Central Station (GCS)"
+abstract: >-
+  A prototype that finds grant opportunities, ranks them with a transparent
+  scoring rubric, and drafts applications grounded in the applicant's own past
+  submissions, with page-level citations.
+type: software
+license: MIT
+repository-code: "https://github.com/MannPawar/grant-discovery-workspace"
+url: "https://grantcentralstation.streamlit.app"
+authors:
+  - given-names: Mann
+    family-names: Pawar
+  - given-names: Pooja
+    family-names: Muthuraj
+  - given-names: Tingting
+    family-names: Chung
+keywords:
+  - retrieval-augmented generation
+  - grant discovery
+  - agentic search
+  - decision support
+  - AI for social good
+preferred-citation:
+  type: conference-paper
+  title: >-
+    Grant Central Station: A Customizable, AI-Augmented Web-Based App to
+    Consolidate Grant Discovery and Proposal Generation
+  authors:
+    - given-names: Mann
+      family-names: Pawar
+    - given-names: Pooja
+      family-names: Muthuraj
+    - given-names: Tingting
+      family-names: Chung
+  collection-title: "Pre-ICIS SIGDSA Symposium"
+  year: 2026

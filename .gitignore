@@ -18,3 +18,6 @@ corpus/applications/*
 corpus/supporting/*
 !corpus/applications/.gitkeep
 !corpus/supporting/.gitkeep
+
+# Ad-hoc weight-sensitivity runs (python evaluation/weight_sensitivity.py --weights ...)
+evaluation/results/weight_sensitivity_custom.*
