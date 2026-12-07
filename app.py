@@ -464,7 +464,8 @@ def render_opportunity_card(index: str | int, opportunity, funding_goal: str) ->
             for note in opportunity.ranking_notes:
                 st.write(f"- {note}")
 
-        st.link_button("Open source page", opportunity.source_url, use_container_width=True)
+        if opportunity.source_url:
+            st.link_button("Open source page", opportunity.source_url, use_container_width=True)
         btn_col1, btn_col2 = st.columns(2)
         with btn_col1:
             if st.button("Generate writeup", key=f"draft-{index}", use_container_width=True):

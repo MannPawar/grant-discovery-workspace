@@ -123,23 +123,31 @@ def _row_to_opportunity(row: dict) -> GrantOpportunity:
         except Exception:
             scoring_breakdown = {}
 
+    # A column that exists but is NULL comes back as None, and row.get(key,
+    # default) returns that None rather than the default. One such row (a
+    # partial insert, a hand-edited record) would then reach the UI as None and
+    # crash every page that renders the cache, so coerce here.
+    def text(key: str, default: str) -> str:
+        value = row.get(key)
+        return default if value is None else str(value)
+
     return GrantOpportunity(
-        title=row.get("title", "Unknown"),
-        source_name=row.get("source_name", "Cloud Cache"),
-        source_url=row.get("source_url", ""),
-        search_url=row.get("search_url", ""),
-        summary=row.get("summary", ""),
-        deadline=row.get("deadline", "Unknown"),
-        funding_amount=row.get("funding_amount", "Unknown"),
-        eligibility=row.get("eligibility", "Unknown"),
-        location=row.get("location", "Unspecified"),
-        status=row.get("status", "Unknown"),
-        opportunity_id=row.get("opportunity_id", ""),
-        raw_text=row.get("raw_text", ""),
+        title=text("title", "Unknown"),
+        source_name=text("source_name", "Cloud Cache"),
+        source_url=text("source_url", ""),
+        search_url=text("search_url", ""),
+        summary=text("summary", ""),
+        deadline=text("deadline", "Unknown"),
+        funding_amount=text("funding_amount", "Unknown"),
+        eligibility=text("eligibility", "Unknown"),
+        location=text("location", "Unspecified"),
+        status=text("status", "Unknown"),
+        opportunity_id=text("opportunity_id", ""),
+        raw_text=text("raw_text", ""),
         ranking_notes=ranking_notes,
         scoring_breakdown=scoring_breakdown,
-        total_score=float(row.get("total_score", 0.0)),
-        is_bookmarked=bool(row.get("is_bookmarked", False)),
+        total_score=float(row.get("total_score") or 0.0),
+        is_bookmarked=bool(row.get("is_bookmarked") or False),
         # Read back so stored grants can be aged out. Deliberately absent from
         # _opportunity_to_row: leaving it out of the upsert payload means an
         # update never overwrites the original discovery timestamp.
