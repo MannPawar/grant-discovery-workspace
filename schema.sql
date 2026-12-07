@@ -38,7 +38,8 @@ CREATE INDEX IF NOT EXISTS grant_opportunities_bookmarked_idx
 -- both reads and writes come from that one role. With RLS on and no policies,
 -- every request returns an empty list and every write is silently dropped, which
 -- looks exactly like "the cache is empty" rather than like an error. The
--- policies below grant the anon role full access to this one table.
+-- policies below let the anon role read, insert and update this one table, and
+-- delete only the verifier's probe rows.
 --
 -- What that exposes: grant metadata scraped from public funder pages. Uploaded
 -- documents are never written here. They are held in memory for the session,
@@ -65,3 +66,10 @@ DROP POLICY IF EXISTS anon_update_grants ON grant_opportunities;
 CREATE POLICY anon_update_grants
   ON grant_opportunities FOR UPDATE
   TO anon USING (true) WITH CHECK (true);
+
+-- scripts/verify_supabase.py writes one probe row to prove writes work, then
+-- deletes it. This lets the anon role delete those probe rows and nothing else.
+DROP POLICY IF EXISTS anon_delete_verify_probe ON grant_opportunities;
+CREATE POLICY anon_delete_verify_probe
+  ON grant_opportunities FOR DELETE
+  TO anon USING (starts_with(id, '__verify__'));

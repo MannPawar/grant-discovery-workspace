@@ -123,9 +123,9 @@ Foundation database and DuckDuckGo were removed earlier for the same reason.
 
 ## Evaluation
 
-[evaluation/](evaluation/) contains three reproducible analyses of the
-prototype: weight sensitivity, a discovery-accuracy audit against live source
-pages, and a timed end-to-end workflow. Headline results and reproduction steps
+[evaluation/](evaluation/) contains four reproducible analyses of the
+prototype: weight sensitivity, allowable weight ranges, a discovery-accuracy
+audit against live source pages, and a timed end-to-end workflow. Headline results and reproduction steps
 are in [evaluation/README.md](evaluation/README.md).
 
 ## Your documents
@@ -152,6 +152,7 @@ grant_workspace/
   corpus.py                PDF ingestion and lexical retrieval
   llm.py                   Calls to Ollama and hosted providers
   cloud_store.py           Supabase persistence
+  vector_store.py          Older import name for cloud_store, kept for compatibility
   linkedin_pipeline.py     LinkedIn post import
   models.py                Data classes
 evaluation/                Sensitivity, accuracy and timing analyses, with results

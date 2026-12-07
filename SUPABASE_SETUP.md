@@ -72,7 +72,9 @@ python scripts/verify_supabase.py
 
 It checks the file parses, the project answers, the key is accepted, the table
 exists, and that a row can be written *and read back*, then deletes its probe
-row. It prints no key material.
+row. It prints no key material. Deleting the probe needs the probe-only DELETE
+policy at the end of `schema.sql`; if your table was set up before that policy
+existed, re-run `schema.sql`. The app never shows probe rows either way.
 
 That read-back step is the one worth having. The most common broken state is RLS
 enabled with an INSERT policy but no SELECT policy: writes appear to succeed,
@@ -85,7 +87,7 @@ Streamlit reads secrets at startup, so a running app will not pick up the new
 file. Stop it and start it again:
 
 ```bash
-.venv/Scripts/streamlit run app.py
+streamlit run app.py
 ```
 
 Confirm it worked: run a search, then open the **Grant Cache** tab. It should

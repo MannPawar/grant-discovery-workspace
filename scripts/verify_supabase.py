@@ -140,8 +140,9 @@ requests.delete(f"{rest}/{TABLE}", headers=headers, params={"id": f"eq.{probe}"}
 left = requests.get(f"{rest}/{TABLE}", headers=headers,
                     params={"select": "id", "id": f"eq.{probe}"}, timeout=20)
 if left.status_code == 200 and left.json():
-    print("  NOTE  probe row could not be deleted (no DELETE policy for anon).")
-    print(f"        Remove it by hand: id = {probe}")
+    print("  NOTE  probe row could not be deleted: re-run schema.sql to add the")
+    print("        probe-only DELETE policy. The app already hides probe rows.")
+    print(f"        To remove it now: delete from {TABLE} where id = '{probe}';")
 else:
     print(f"{OK}  probe row cleaned up")
 

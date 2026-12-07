@@ -1,16 +1,17 @@
 # Evaluation
 
-Three analyses of the running prototype, each a script in this folder that writes
-its report and raw data to `results/`. All three use the app's own code paths,
+Four analyses of the running prototype, each a script in this folder that writes
+its report and raw data to `results/`. All four use the app's own code paths,
 unmodified.
 
 | Analysis | Question it answers | Script | Report |
 |---|---|---|---|
 | Weight sensitivity | Do rankings depend on the exact fit-scoring weights? | `weight_sensitivity.py` | `results/weight_sensitivity.md` |
+| Allowable weight ranges | How far can each weight move before the recommendations change? | `weight_ranges.py` | `results/weight_ranges.md` |
 | Discovery accuracy | Are discovered grants real, live, current and correctly extracted? | `accuracy_audit.py` | `results/accuracy_audit.md` |
 | Timed workflow | How long does the system's part of the workflow take? | `timed_workflow.py` | `results/timed_workflow.md` |
 
-The sample both the sensitivity analysis and the audit read is
+The sample the sensitivity analyses and the audit read is
 `results/grant_sample.json`: 62 grants extracted live across three funding goals
 on 11 November 2026 with `qwen3:4b` running locally through Ollama, collected by
 `collect_grants.py`.
@@ -21,6 +22,11 @@ on 11 November 2026 with `qwen3:4b` running locally through Ollama, collected by
 the top five recommendations are retained (mean Kendall's τ = 0.88). Arbitrary
 weightings change the top recommendation about half the time, so the weights
 carry information without the ranking being fragile to their exact values.
+
+**Allowable ranges.** Moving one weight at a time, with the others fixed and the
+3 expired grants excluded (59 grants), each weight can vary widely before the top
+five changes in any of the three searches. Goal alignment, for example, can take
+any value from 0.07 to 0.38 instead of 0.26. This is the result the paper reports.
 
 **Accuracy.** Of 38 unique grants checked against their live source pages, every
 title appeared on its source, and every extracted deadline (5/5) and award amount
@@ -38,6 +44,7 @@ From the repository root, with the environment from the main README:
 
 ```bash
 python evaluation/weight_sensitivity.py      # seconds; no model calls
+python evaluation/weight_ranges.py           # seconds; no model calls
 python evaluation/accuracy_audit.py          # about a minute; fetches live pages
 python evaluation/timed_workflow.py          # ~20 min on a local 4B model
 python evaluation/collect_grants.py          # rebuilds the sample; ~30 min locally

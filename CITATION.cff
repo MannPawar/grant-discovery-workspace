@@ -12,10 +12,13 @@ url: "https://grantcentralstation.streamlit.app"
 authors:
   - given-names: Mann
     family-names: Pawar
+    affiliation: "William and Mary"
   - given-names: Pooja
     family-names: Muthuraj
+    affiliation: "Harvard University"
   - given-names: Tingting
     family-names: Chung
+    affiliation: "Carnegie Mellon University"
 keywords:
   - retrieval-augmented generation
   - grant discovery
@@ -30,9 +33,12 @@ preferred-citation:
   authors:
     - given-names: Mann
       family-names: Pawar
+      affiliation: "William and Mary"
     - given-names: Pooja
       family-names: Muthuraj
+      affiliation: "Harvard University"
     - given-names: Tingting
       family-names: Chung
+      affiliation: "Carnegie Mellon University"
   collection-title: "Pre-ICIS SIGDSA Symposium"
   year: 2026

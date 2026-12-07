@@ -34,5 +34,15 @@ class RowNullTests(unittest.TestCase):
         self.assertAlmostEqual(op.total_score, 7.1)
 
 
+class ProbeRowTests(unittest.TestCase):
+    def test_verifier_probe_rows_are_hidden(self):
+        from grant_workspace.cloud_store import _real_rows
+        rows = [{"id": "__verify__abc123", "title": "verification probe"},
+                {"id": "a1b2c3", "title": "Real grant"},
+                {"id": None, "title": "No id"}]
+        self.assertEqual([r["title"] for r in _real_rows(rows)], ["Real grant", "No id"])
+        self.assertEqual(_real_rows(None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

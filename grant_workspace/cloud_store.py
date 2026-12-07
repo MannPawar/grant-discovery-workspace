@@ -109,6 +109,16 @@ def _opportunity_to_row(op: GrantOpportunity) -> dict:
     }
 
 
+# Rows written by scripts/verify_supabase.py to test write access. They are
+# deleted by the verifier when schema.sql grants that, but an older schema can
+# leave one behind, and it must never appear as a grant.
+PROBE_ID_PREFIX = "__verify__"
+
+
+def _real_rows(rows: list[dict] | None) -> list[dict]:
+    return [r for r in (rows or []) if not str(r.get("id") or "").startswith(PROBE_ID_PREFIX)]
+
+
 def _row_to_opportunity(row: dict) -> GrantOpportunity:
     ranking_notes: Any = row.get("ranking_notes") or []
     scoring_breakdown: Any = row.get("scoring_breakdown") or {}
@@ -245,7 +255,7 @@ class GrantCloudStore:
         including grants that have since closed.
         """
         rows = self._get_rows({"select": "*", "order": "total_score.desc", "limit": str(limit)})
-        return [_row_to_opportunity(r) for r in (rows or [])]
+        return [_row_to_opportunity(r) for r in _real_rows(rows)]
 
     def load_for_merge(
         self,
@@ -279,7 +289,7 @@ class GrantCloudStore:
             # A filter the server rejects must not silently disable the merge.
             log.warning("Filtered merge query failed; retrying without filters.")
             rows = self._get_rows(base)
-        return [_row_to_opportunity(r) for r in (rows or [])]
+        return [_row_to_opportunity(r) for r in _real_rows(rows)]
 
     def semantic_search(self, query: str, n_results: int = 50) -> list[GrantOpportunity]:
         """
@@ -301,7 +311,7 @@ class GrantCloudStore:
                 timeout=20,
             )
             if resp.status_code == 200 and resp.json():
-                return [_row_to_opportunity(r) for r in resp.json()]
+                return [_row_to_opportunity(r) for r in _real_rows(resp.json())]
         except Exception:
             pass
 
@@ -321,7 +331,7 @@ class GrantCloudStore:
                 timeout=20,
             )
             if resp.status_code == 200:
-                return [_row_to_opportunity(r) for r in resp.json()]
+                return [_row_to_opportunity(r) for r in _real_rows(resp.json())]
         except Exception as exc:
             log.warning("Could not load bookmarks: %s", exc)
         return []
@@ -332,7 +342,7 @@ class GrantCloudStore:
             resp = requests.get(
                 self._url(),
                 headers=_headers(self._key, {"Prefer": "count=exact"}),
-                params={"select": "id", "limit": "1"},
+                params={"select": "id", "limit": "1", "id": f"not.like.{PROBE_ID_PREFIX}*"},
                 timeout=10,
             )
             content_range = resp.headers.get("Content-Range", "")

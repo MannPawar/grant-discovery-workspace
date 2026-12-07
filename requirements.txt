@@ -1,5 +1,5 @@
 # Exact pins of the versions this project has actually been tested against,
-# on Python 3.13.5 and 3.14.3 (45 tests passing on both).
+# on Python 3.13.5 and 3.14.3 (the full test suite passes on both; CI runs it).
 #
 # Pinned rather than floored on purpose. The previous ">=" floors let a major
 # version land silently: "anthropic>=0.20.0" resolves to 1.0.0 today, and
@@ -14,6 +14,8 @@ streamlit==1.62.0
 
 # LLM provider SDKs. All four modules must import or the matching option in the
 # sidebar fails at click time; tests/test_providers.py enforces that.
-openai==2.54.0          # also serves Ollama and OpenRouter via OpenAI-compatible APIs
+openai==2.54.0          # also serves OpenRouter, via its OpenAI-compatible API
+# Ollama is called through its native /api/chat endpoint with requests, because
+# the OpenAI-compatible endpoint ignores the context-length option.
 google-genai==2.19.0
 anthropic==1.0.0
