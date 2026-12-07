@@ -254,19 +254,22 @@ LLM_PROVIDERS: dict[str, dict[str, str]] = {
     },
     "OpenAI": {
         "module": "openai",
+        # Deprecated by OpenAI; shuts down 2027-01-14. Change before then.
         "default_model": "gpt-4o-mini",
         "needs_api_key": "yes",
         "secret_name": "OPENAI_API_KEY",
     },
     "Google Gemini": {
         "module": "google.genai",
-        "default_model": "gemini-2.0-flash",
+        # gemini-2.0-flash was shut down in June 2026; this is its stable successor.
+        "default_model": "gemini-3.6-flash",
         "needs_api_key": "yes",
         "secret_name": "GEMINI_API_KEY",
     },
     "Anthropic Claude": {
         "module": "anthropic",
-        "default_model": "claude-sonnet-4-5",
+        # claude-sonnet-4-5 was retired on 2026-11-30; this is its replacement.
+        "default_model": "claude-sonnet-5-5",
         "needs_api_key": "yes",
         "secret_name": "ANTHROPIC_API_KEY",
     },

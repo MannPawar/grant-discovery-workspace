@@ -16,6 +16,7 @@ from grant_workspace.config import (
     DROP_EXPIRED_LIVE_GRANTS,
     DROP_EXPIRED_STORED_GRANTS,
     GRANT_SOURCES,
+    LLM_PROVIDERS,
     MAX_RESULTS,
     MAX_STORE_CANDIDATES,
     MAX_STORED_GRANT_AGE_DAYS,
@@ -1199,12 +1200,17 @@ def search_and_rank_grants(
     are searched — the DEFAULT_SOURCES list is not touched. This lets app.py
     run the original scraper (which calls this function without the flag) and
     then run a separate agentic pass over user-added URLs without duplicating
-    work on the default 10 sources.
+    work on the default sources.
     """
     from grant_workspace.vector_store import GrantVectorStore
 
     countries = countries or []
-    llm_config = llm_config or {"provider": "Ollama (Local)", "model_name": "llama3", "api_key": "", "base_url": ""}
+    llm_config = llm_config or {
+        "provider": "Ollama (Local)",
+        "model_name": LLM_PROVIDERS["Ollama (Local)"]["default_model"],
+        "api_key": "",
+        "base_url": "",
+    }
 
     if isinstance(custom_sources, str):
         custom_sources = parse_custom_sources(custom_sources)

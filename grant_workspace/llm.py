@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from grant_workspace.config import OLLAMA_NUM_CTX
+from grant_workspace.config import LLM_PROVIDERS, OLLAMA_NUM_CTX
 
 
 def call_llm(system_prompt: str, user_prompt: str, llm_config: dict) -> str:
@@ -11,7 +11,10 @@ def call_llm(system_prompt: str, user_prompt: str, llm_config: dict) -> str:
     # Strip any invisible zero-width spaces or non-ASCII characters that crash HTTP headers
     api_key = "".join(c for c in raw_key if ord(c) < 128 and not c.isspace())
 
-    model_name = llm_config.get("model_name", "llama3").strip()
+    # Fall back to the provider's configured default, not a hard-coded name
+    # the setup instructions never install.
+    default_model = LLM_PROVIDERS.get(provider, {}).get("default_model", "")
+    model_name = (llm_config.get("model_name") or default_model).strip()
     # Optional temperature override — search/extraction wants 0, drafting wants higher.
     try:
         temperature = float(llm_config.get("temperature", 0.7))
